@@ -52,32 +52,24 @@ npx serve out        # 또는 python3 -m http.server --directory out
 워크플로 파일: `.github/workflows/deploy.yml`
 (저장소 루트에 둔다. 소스 프로젝트는 저장소 루트의 `site/`에 있다고 가정한다.)
 
-- main에 푸시될 때마다 빌드 → GitHub Pages 배포.
-- 빌드 시 이번 커밋의 `horoscope-editions.json`을
-  `raw.githubusercontent.com/.../<sha>/horoscope-editions.json`에서 가져와
-  해당 커밋의 데이터를 정확히 박아 넣는다.
-  (라이브 사이트 JSON을 쓰면 배포 전 페이지가 어제 날짜인 동안의 레이스가 생긴다.)
-- 빌드 후 배포물을 조립한다: 새 빌드(`site/out/`)만으로는 별자리 페이지만
-  나오므로, 루트의 정적 파일(메인 인덱스 `index.html`, `fortunes/`,
-  데이터 JSON, favicon, `.nojekyll`)과 구 빌드의 `_next/`(인덱스 페이지의
-  JS/CSS 청크)를 합친다. `horoscope/`는 새 빌드로 대체한다.
-  인덱스 페이지 소스가 아직 없어서, 인덱스 페이지와 그 청크는
-  당분간 루트의 빌드 결과물을 그대로 쓴다. 인덱스 소스가 재구성되면
-  이 합치기 단계는 사라진다.
+- `site/` 또는 배포 워크플로가 바뀐 main 푸시, 그리고 수동 실행(기본값)에서만
+  Next.js를 다시 빌드한다. 운세 데이터만 바뀌면 재빌드하지 않는다.
+  별자리 페이지는 런타임에 `/api/v1/horoscope/editions.json`을 가져온다.
+- Daily fortune이 데이터를 커밋하면 `workflow_call`로 이 워크플로를 호출한다.
+  (`GITHUB_TOKEN` 푸시는 다른 워크플로의 push 이벤트를 만들지 않는다.)
+- 배포는 `concurrency.cancel-in-progress: false`로 줄 서서 순차 실행하고,
+  아티팩트 업로드와 `deploy-pages`는 별도 job이다.
+- 배포물 조립(`scripts/assemble-pages.sh`): 새 빌드(`site/out/`)만으로는
+  별자리 페이지만 나오므로, 루트의 정적 파일(메인 인덱스 `index.html`,
+  `fortunes/`, `api/`, 데이터 JSON, favicon, `.nojekyll`)과 구 빌드의
+  `_next/`(인덱스 페이지의 JS/CSS 청크)를 합친다. `horoscope/`는 새
+  빌드로 대체한다. 인덱스 페이지 소스가 아직 없어서, 인덱스와 그 청크는
+  당분간 루트 빌드 결과물을 그대로 쓴다.
 
-**필요한 저장소 설정 1가지:**
-Pages → Build and deployment → Source를 **GitHub Actions**로 바꾼다.
-(지금은 "Deploy from a branch"일 것이다. 바꾸지 않으면 이 워크플로가
-배포하지 않고 루트의 낡은 빌드 결과물이 계속 서빙된다.)
-
-**대안 (설정 변경 없음):**
-빌드한 `out/` 내용을 다시 main에 커밋해 기존 "Deploy from a branch" 방식을
-유지하는 방법도 있다. 하지만 매 데이터 커밋마다 빌드 결과물 커밋이
-추가돼 히스토리가 오염되고, 커밋이 다시 워크플로를 트리거하는
-루프를 막는 가드가 필요해진다. **권장: GitHub Actions 소스 방식.**
-전환 후에도 루트 파일 중 인덱스 페이지(`index.html`, `_next/` 청크,
-`fortunes/`, 데이터 JSON)는 계속 쓰인다. 안 쓰게 되는 건 구 `horoscope/`
-빌드 결과물과 `__next.*.txt`뿐이라, 정리 여부는 별도로 검토한다.
+**머지 후 저장소 설정:**
+이 워크플로를 한 번 성공시킨 다음, Pages → Build and deployment → Source를
+**GitHub Actions**로 바꾼다. 바꾸지 않으면 라이브 주소는 계속 `main` 루트의
+브랜치 배포를 보여 줄 수 있다. 워크플로가 이 설정을 스스로 바꾸지는 않는다.
 
 ## 프로젝트 구조
 

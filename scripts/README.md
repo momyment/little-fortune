@@ -29,7 +29,7 @@
 `fortunes/*.jpg`만 갱신하면 사이트에 바로 반영되고
 (`scripts/translate-cache.json`은 사이트에는 안 쓰이고 다음 수집용입니다),
 `index.html`의 어제 날짜 같은 정적 HTML은 첫 화면용일 뿐 로드 직후
-새 데이터로 바뀝니다. GitHub Pages도 `main` 푸시마다 자동 배포됩니다.
+새 데이터로 바뀝니다. 데이터가 커밋되면 Daily fortune이 `deploy.yml`을 호출해 GitHub Pages에도 올립니다.
 
 ## 수동 실행 / 다시 수집
 
@@ -125,3 +125,6 @@ Google Translate를 씁니다.
    확인하면 됩니다. 이후로는 컴퓨터를 켜지 않아도 됩니다.
 3. 번역이 어색한 날이 있으면 `horoscope-editions.json`에서 해당 날짜의
    `summary`만 직접 고쳐 커밋하면 됩니다. `ja_summary`가 원문입니다.
+4. 사이트 배포는 Settings > Pages > Source가 **GitHub Actions**여야
+   합니다. Daily fortune이 데이터를 커밋한 뒤 `deploy.yml`을 호출해
+   올립니다. (레포 권한만으로는 Pages 소스가 바뀌지 않습니다.)
