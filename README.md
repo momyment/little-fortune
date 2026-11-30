@@ -44,7 +44,9 @@ GitHub Actions의 **Daily fortune** 워크플로에 매일 한국 시간 오전 
 | `scripts/` | 운세 수집·번역 스크립트와 안내 |
 | `.github/workflows/` | GitHub Actions 업데이트 설정 |
 
-사이트는 `main` 브랜치의 루트 디렉터리를 GitHub Pages로 게시합니다. 이 저장소에는 배포된 정적 파일과 수집 스크립트가 들어 있습니다.
+사이트는 GitHub Actions의 **Build and deploy to GitHub Pages** 워크플로(`deploy.yml`)로 게시합니다. Daily fortune이 데이터를 커밋하면 같은 실행에서 이 배포 워크플로를 호출합니다. (`GITHUB_TOKEN` 푸시만으로는 다른 워크플로가 시작되지 않습니다.)
+
+머지 후 한 번 배포를 성공시킨 다음, 레포 Settings > Pages > Source를 **GitHub Actions**로 바꿔 주세요. 바꾸기 전에는 라이브 주소가 계속 `main` 브랜치 루트의 예전 배포를 보여줄 수 있습니다.
 
 ## 출처
 

@@ -2,10 +2,11 @@
 #
 # 담당자 컴퓨터를 켜지 않아도 매일 아침 운세가 수집되도록, GitHub Actions가
 # scripts/scrape_daily.py를 실행해 데이터 파일과 번역 캐시를 커밋합니다.
-# 사이트 소스가 레포에 없어서 빌드를 다시 할 수 없지만, 두 페이지 모두
-# 데이터를 브라우저에서 fetch({cache: "no-store"})로 읽어오기 때문에
-# 데이터 파일만 갱신해도 사이트에 바로 반영됩니다. (자세한 내용은
-# scripts/README.md 참고)
+# 두 페이지 모두 데이터를 브라우저에서 fetch({cache: "no-store"})로
+# 읽어오기 때문에, 데이터 파일만 갱신하면 됩니다. 다만 GITHUB_TOKEN
+# 푸시는 다른 워크플로의 push 이벤트를 만들지 않으므로, 커밋이
+# 끝나면 이 워크플로가 deploy.yml을 workflow_call로 호출해
+# GitHub Pages에 올립니다. (자세한 내용은 scripts/README.md 참고)
 #
 # 스케줄 (KST 기준):
 # - 06:30: 인스타그램(@sinbi_saju) 포스트는 00:00 KST, 아사히 JSON은
@@ -39,6 +40,8 @@ on:
 # "Read and write permissions"가 켜져 있어야 합니다.
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: daily-fortune
@@ -48,6 +51,8 @@ jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    outputs:
+      committed: ${{ steps.commit.outputs.committed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,6 +94,7 @@ jobs:
       # 별자리 운세가 아직 안 올라온 경우). 다음 스케줄 실행이 나머지를
       # 채웁니다.
       - name: Commit collected data
+        id: commit
         if: always()
         env:
           TARGET_DATE: ${{ inputs.date }}
@@ -98,6 +104,7 @@ jobs:
           git add fortune-index.json horoscope-editions.json fortunes/ scripts/translate-cache.json api/
           if git diff --cached --quiet; then
             echo "No new data to commit."
+            echo "committed=false" >> "$GITHUB_OUTPUT"
           else
             DATE_KST="${TARGET_DATE:-$(TZ=Asia/Seoul date +%F)}"
             git commit -m "Daily fortune: ${DATE_KST}" -m "Collected by scripts/scrape_daily.py (scheduled run)."
@@ -113,6 +120,7 @@ jobs:
               echo "push rejected, retrying rebase ($i/3)..."
               sleep 5
             done
+            echo "committed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Fail the run if collection did not finish
@@ -121,3 +129,15 @@ jobs:
           echo "::error::수집이 끝나지 않았습니다. 로그에서 인스타그램, 아사히 피드, 또는 번역(429) 중 어디가 문제인지 확인하세요."
           echo "수동 재실행: Actions > Daily fortune > Run workflow (date 입력 가능)"
           exit 1
+
+  # GITHUB_TOKEN 푸시로는 deploy.yml의 push 트리거가 켜지지 않는다.
+  # 데이터가 실제로 커밋된 경우에만 같은 실행에서 배포 워크플로를 호출한다.
+  # (부분 수집 후 scrape가 실패로 끝나도, 커밋된 데이터는 배포한다.)
+  deploy-pages:
+    needs: scrape
+    if: ${{ always() && needs.scrape.outputs.committed == 'true' }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
