@@ -85,10 +85,20 @@ jobs:
           FORTUNE_SHORTCODE: ${{ inputs.fortune_shortcode }}
           WAIT_MINUTES: ${{ inputs.wait_minutes || '120' }}
         run: |
-          ARGS="--wait-minutes ${WAIT_MINUTES}"
-          [ -n "${TARGET_DATE}" ] && ARGS="${ARGS} --date ${TARGET_DATE}"
-          [ -n "${FORTUNE_SHORTCODE}" ] && ARGS="${ARGS} --fortune-shortcode ${FORTUNE_SHORTCODE}"
-          python3 scripts/scrape_daily.py ${ARGS}
+          # 수동 실행 입력값은 형식을 확인하고 배열로 넘긴다 (셸 해석 방지).
+          if [ -n "${TARGET_DATE}" ] && ! [[ "${TARGET_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::date는 YYYY-MM-DD 형식이어야 합니다."; exit 1
+          fi
+          if [ -n "${FORTUNE_SHORTCODE}" ] && ! [[ "${FORTUNE_SHORTCODE}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::fortune_shortcode 형식이 올바르지 않습니다."; exit 1
+          fi
+          if ! [[ "${WAIT_MINUTES}" =~ ^[0-9]+$ ]]; then
+            echo "::error::wait_minutes는 숫자여야 합니다."; exit 1
+          fi
+          ARGS=(--wait-minutes "${WAIT_MINUTES}")
+          [ -n "${TARGET_DATE}" ] && ARGS+=(--date "${TARGET_DATE}")
+          [ -n "${FORTUNE_SHORTCODE}" ] && ARGS+=(--fortune-shortcode "${FORTUNE_SHORTCODE}")
+          python3 scripts/scrape_daily.py "${ARGS[@]}"
 
       # 한쪽만 수집돼도 그 부분은 커밋합니다 (예: 띠별 운세는 됐는데
       # 별자리 운세가 아직 안 올라온 경우). 다음 스케줄 실행이 나머지를
