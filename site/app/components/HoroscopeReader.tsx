@@ -159,7 +159,7 @@ export default function HoroscopeReader({ sourceUrl }: { sourceUrl: string }) {
         {signFilter && <small>{signFilter} 운세</small>}
       </form>
       <HiddenCookie piece="horoscope" />
-      {!ready ? (
+      {!ready || (loading && !edition) ? (
         <div className="paper">
           <div className="empty">
             <span className="orb">☁</span>
