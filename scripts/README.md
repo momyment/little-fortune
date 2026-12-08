@@ -10,12 +10,13 @@
 | 띠별 운세 이미지 | 인스타그램 `@sinbi_saju` | 공개 임베드 페이지(`instagram.com/sinbi_saju/embed/`, 로그인 불필요)에서 오늘 날짜 캡션의 포스트를 찾아 `fortunes/YYYY-MM-DD.jpg`로 저장하고, shortcode를 `fortune-index.json`에 기록 |
 | 별자리 운세 12개 | 아사히 방송(ABC, `おはよう朝日です`) 공식 JSON (`asahi.co.jp/data/ohaasa2020/horoscope.json`) | 순위·별자리·일본어 원문·행운 아이템을 읽어 한국어로 번역 후 `horoscope-editions.json`에 추가 |
 
-스케줄: 매일 **01:30 KST** 본 실행 + **06:30·08:30 KST** 백업
-(`.github/workflows/daily-fortune.yml`). 이 레포의 GitHub Actions
-schedule은 요청보다 약 5시간 늦게 실행이 만들어지므로, 01:30에 걸어 둔
-본 실행이 06:30 전후에 실제로 돕니다. 지연이 짧아져 그때 데이터가
-아직이면 06:30·08:30이 받습니다. 이미 수집된 날짜는 건너뛰므로
-중복 커밋이 없습니다.
+정시 알람은 Cloudflare Worker가 매일 **06:35·08:35 KST**에 이 워크플로를
+`workflow_dispatch`로 호출하는 방식입니다. 절차는
+[cloudflare-clock.md](cloudflare-clock.md)에 있습니다. GitHub Actions
+`schedule`(01:30·06:30·08:30 KST, `.github/workflows/daily-fortune.yml`)은
+그 호출이 실패했을 때의 안전망이라 지우지 않습니다. 이 레포의 schedule은
+요청보다 약 5시간 늦게 실행이 만들어집니다. 이미 수집된 날짜는
+건너뛰므로 중복 커밋이 없습니다.
 
 ### 왜 빌드 없이 데이터만 커밋해도 되나요
 
