@@ -92,11 +92,12 @@ fi
 # 메인 띠별 운세 페이지를 지우지 않게 한다. horoscope/ 는 새 빌드를 유지한다.
 for f in index.html 404.html favicon.svg .nojekyll \
          folded-note.png fortune-cookie-open.png \
-         fortune-index.json horoscope-editions.json; do
+         fortune-index.json horoscope-editions.json \
+         pins.js pins.css; do
   copy_file "$f"
 done
 
-for d in fortunes api 404 _not-found; do
+for d in fortunes api 404 _not-found pins; do
   copy_dir "$d"
 done
 
@@ -110,7 +111,8 @@ fi
 
 missing=0
 for need in index.html .nojekyll fortune-index.json horoscope-editions.json \
-            api/v1/horoscope/editions.json horoscope/index.html _next fortunes; do
+            api/v1/horoscope/editions.json horoscope/index.html _next fortunes \
+            pins.js pins.css pins/pin001.png; do
   if [[ ! -e "$DEST/$need" ]]; then
     echo "error: 배포물에 $need 가 없습니다." >&2
     missing=1
