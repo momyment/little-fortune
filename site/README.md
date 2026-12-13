@@ -55,10 +55,8 @@ npx serve out        # 또는 python3 -m http.server --directory out
 - `site/` 또는 배포 워크플로가 바뀐 main 푸시, 그리고 수동 실행(기본값)에서만
   Next.js를 다시 빌드한다. 운세 데이터만 바뀌면 재빌드하지 않는다.
   별자리 페이지는 런타임에 `/api/v1/horoscope/editions.json`을 가져온다.
-- Daily fortune이 데이터를 커밋하면 `workflow_call`로 이 워크플로를 호출한다.
-  (`GITHUB_TOKEN` 푸시는 다른 워크플로의 push 이벤트를 만들지 않는다.)
-- 배포는 `concurrency.cancel-in-progress: false`로 줄 서서 순차 실행하고,
-  아티팩트 업로드와 `deploy-pages`는 별도 job이다.
+- 빌드 결과물은 `main`에 커밋되고, 게시는 GitHub Pages의 브랜치 배포
+  (`main` 루트)가 맡는다. 이 워크플로는 직접 배포하지 않는다.
 - 배포물 조립(`scripts/assemble-pages.sh`): 새 빌드(`site/out/`)만으로는
   별자리 페이지만 나오므로, 루트의 정적 파일(메인 인덱스 `index.html`,
   `fortunes/`, `api/`, 데이터 JSON, favicon, `.nojekyll`)과 구 빌드의
@@ -66,10 +64,9 @@ npx serve out        # 또는 python3 -m http.server --directory out
   빌드로 대체한다. 인덱스 페이지 소스가 아직 없어서, 인덱스와 그 청크는
   당분간 루트 빌드 결과물을 그대로 쓴다.
 
-**머지 후 저장소 설정:**
-이 워크플로를 한 번 성공시킨 다음, Pages → Build and deployment → Source를
-**GitHub Actions**로 바꾼다. 바꾸지 않으면 라이브 주소는 계속 `main` 루트의
-브랜치 배포를 보여 줄 수 있다. 워크플로가 이 설정을 스스로 바꾸지는 않는다.
+**저장소 설정:**
+Pages → Build and deployment → Source는 브랜치 배포(`main`, `/ (root)`)로
+둔다. **GitHub Actions**로 바꾸면 브랜치 배포가 멈춰 사이트가 갱신되지 않는다.
 
 ## 프로젝트 구조
 
