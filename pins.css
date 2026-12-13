@@ -1,0 +1,76 @@
+.slack-pin {
+  margin: 22px 0 8px;
+  padding: 22px 22px 18px;
+  background: #fffef9;
+  border: 1px solid #dfe3d7;
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #30432a05;
+}
+
+.slack-pin-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slack-pin-kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #768a6e;
+}
+
+.slack-pin-count {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #668255;
+}
+
+.slack-pin-nav {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+
+.slack-pin-nav button {
+  border: 1px solid #e2e7db;
+  border-radius: 999px;
+  background: transparent;
+  color: #344f30;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.slack-pin-shot {
+  overflow-x: auto;
+  border: 1px solid #e5e7de;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.slack-pin img {
+  display: block;
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  background: #fff;
+}
+
+.slack-pin img[data-broken="1"] {
+  display: none;
+}
+
+.slack-pin-error {
+  margin: 8px 0 0;
+  color: #7a897a;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .slack-pin {
+    padding: 16px 12px 14px;
+  }
+}

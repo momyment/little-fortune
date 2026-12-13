@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,6 +23,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           } as React.CSSProperties
         }
       >
+        <link rel="stylesheet" href="/little-fortune/pins.css" />
+        {/* 띠별 페이지는 빌드 소스가 없어서 index.html의 script로 붙인다. */}
+        <Script src="/little-fortune/pins.js" strategy="afterInteractive" />
         <header>
           <a className="brand" href="/little-fortune/">
             ✳ <span>오늘의 작은 운세</span>
