@@ -44,9 +44,9 @@
 | `scripts/` | 운세 수집·번역 스크립트와 안내 |
 | `.github/workflows/` | GitHub Actions 업데이트 설정 |
 
-사이트는 GitHub Actions의 **Build and deploy to GitHub Pages** 워크플로(`deploy.yml`)로 게시합니다. Daily fortune이 데이터를 커밋하면 같은 실행에서 이 배포 워크플로를 호출합니다. (`GITHUB_TOKEN` 푸시만으로는 다른 워크플로가 시작되지 않습니다.)
+사이트는 GitHub Pages의 브랜치 배포(Settings > Pages > Source: `main` 브랜치, `/ (root)`)로 게시합니다. Daily fortune이 데이터를 `main`에 커밋하면 내장 `pages-build-deployment`가 자동으로 올립니다. `deploy.yml`(**Rebuild horoscope pages**)은 `site/` 소스가 바뀔 때 별자리 페이지를 다시 빌드해 `main`에 커밋만 합니다.
 
-머지 후 한 번 배포를 성공시킨 다음, 레포 Settings > Pages > Source를 **GitHub Actions**로 바꿔 주세요. 바꾸기 전에는 라이브 주소가 계속 `main` 브랜치 루트의 예전 배포를 보여줄 수 있습니다.
+Pages Source를 **GitHub Actions**로 바꾸면 브랜치 배포가 멈춰 사이트가 갱신되지 않으니 바꾸지 마세요.
 
 ## 출처
 
