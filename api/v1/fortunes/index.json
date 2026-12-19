@@ -2,7 +2,7 @@
   "ok": true,
   "version": 1,
   "type": "fortune-index",
-  "updated_at": "2026-12-19T02:27:29Z",
+  "updated_at": "2026-12-19T19:55:14Z",
   "dates": [
     "2026-10-21",
     "2026-10-22",
@@ -62,7 +62,8 @@
     "2026-12-16",
     "2026-12-17",
     "2026-12-18",
-    "2026-12-19"
+    "2026-12-19",
+    "2026-12-20"
   ],
   "fortunes": {
     "2026-10-21": {
@@ -359,6 +360,11 @@
       "shortcode": "DhGBmW0GWXZ",
       "image": "/little-fortune/fortunes/2026-12-19.jpg",
       "source": "https://www.instagram.com/p/DhGBmW0GWXZ/"
+    },
+    "2026-12-20": {
+      "shortcode": "DhImZgZGXp-",
+      "image": "/little-fortune/fortunes/2026-12-20.jpg",
+      "source": "https://www.instagram.com/p/DhImZgZGXp-/"
     }
   }
 }
