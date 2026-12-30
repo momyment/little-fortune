@@ -42,7 +42,7 @@ on:
       wait_minutes:
         description: "오늘 운세가 올라올 때까지 기다릴 시간(분)"
         required: false
-        default: "120"
+        default: "105"
 
 # Actions 봇이 데이터 파일을 커밋하려면 쓰기 권한이 필요합니다.
 # 레포 Settings > Actions > General > Workflow permissions에서
@@ -57,7 +57,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,15 +82,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Collect today's fortunes
-        id: scrape
-        continue-on-error: true
+      - name: Validate inputs
         env:
           TARGET_DATE: ${{ inputs.date }}
           FORTUNE_SHORTCODE: ${{ inputs.fortune_shortcode }}
-          WAIT_MINUTES: ${{ inputs.wait_minutes || '120' }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes || '105' }}
         run: |
-          # 수동 실행 입력값은 형식을 확인하고 배열로 넘긴다 (셸 해석 방지).
+          # 수동 실행 입력값은 형식을 확인하고 환경 변수로 넘긴다 (셸 해석 방지).
           if [ -n "${TARGET_DATE}" ] && ! [[ "${TARGET_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
             echo "::error::date는 YYYY-MM-DD 형식이어야 합니다."; exit 1
           fi
@@ -100,43 +98,51 @@ jobs:
           if ! [[ "${WAIT_MINUTES}" =~ ^[0-9]+$ ]]; then
             echo "::error::wait_minutes는 숫자여야 합니다."; exit 1
           fi
+          DATE_KST="${TARGET_DATE:-$(TZ=Asia/Seoul date +%F)}"
+          {
+            echo "DATE_KST=${DATE_KST}"
+            echo "TARGET_DATE=${TARGET_DATE}"
+            echo "FORTUNE_SHORTCODE=${FORTUNE_SHORTCODE}"
+            echo "WAIT_MINUTES=${WAIT_MINUTES}"
+          } >> "$GITHUB_ENV"
+
+      # 이미 올라온 자료(예: 00:00 KST 인스타그램 띠별 운세)는 대기 없이
+      # 즉시 수집·커밋하여, 아사히 휴방일이나 지연 날에도 사이트 반영이
+      # 늦어지지 않게 합니다.
+      - name: Collect immediately available data
+        id: initial
+        continue-on-error: true
+        run: |
+          ARGS=(--wait-minutes 0)
+          [ -n "${TARGET_DATE}" ] && ARGS+=(--date "${TARGET_DATE}")
+          [ -n "${FORTUNE_SHORTCODE}" ] && ARGS+=(--fortune-shortcode "${FORTUNE_SHORTCODE}")
+          set +e
+          python3 scripts/scrape_daily.py "${ARGS[@]}"
+          rc=$?
+          set -e
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          exit "${rc}"
+
+      - name: Commit initial collected data
+        if: ${{ !cancelled() }}
+        run: bash scripts/commit-collected.sh "${DATE_KST}"
+
+      - name: Wait for remaining data
+        id: wait
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.initial.outputs.exit_code == '2' && env.WAIT_MINUTES != '0' }}
+        run: |
           ARGS=(--wait-minutes "${WAIT_MINUTES}")
           [ -n "${TARGET_DATE}" ] && ARGS+=(--date "${TARGET_DATE}")
           [ -n "${FORTUNE_SHORTCODE}" ] && ARGS+=(--fortune-shortcode "${FORTUNE_SHORTCODE}")
           python3 scripts/scrape_daily.py "${ARGS[@]}"
 
-      # 한쪽만 수집돼도 그 부분은 커밋합니다 (예: 띠별 운세는 됐는데
-      # 별자리 운세가 아직 안 올라온 경우). 다음 스케줄 실행이 나머지를
-      # 채웁니다.
-      - name: Commit collected data
-        if: always()
-        env:
-          TARGET_DATE: ${{ inputs.date }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add fortune-index.json horoscope-editions.json fortunes/ scripts/translate-cache.json api/
-          if git diff --cached --quiet; then
-            echo "No new data to commit."
-          else
-            DATE_KST="${TARGET_DATE:-$(TZ=Asia/Seoul date +%F)}"
-            git commit -m "Daily fortune: ${DATE_KST}" -m "Collected by scripts/scrape_daily.py (scheduled run)."
-            # A second run may have been queued on an older SHA. Rebase
-            # onto the latest main before pushing so we do not reject.
-            i=0
-            until git pull --rebase origin main && git push; do
-              i=$((i+1))
-              if [ "$i" -ge 3 ]; then
-                echo "::error::commit push failed after rebase retries"
-                exit 1
-              fi
-              echo "push rejected, retrying rebase ($i/3)..."
-              sleep 5
-            done
-          fi
+      - name: Commit remaining collected data
+        if: ${{ !cancelled() && steps.wait.outcome != 'skipped' }}
+        run: bash scripts/commit-collected.sh "${DATE_KST}"
 
       - name: Fail the run if collection did not finish
-        if: steps.scrape.outcome == 'failure'
+        if: ${{ !cancelled() && (steps.wait.outcome == 'failure' || (steps.wait.outcome == 'skipped' && steps.initial.outcome == 'failure')) }}
         run: |
           echo "::error::수집이 끝나지 않았습니다. 로그에서 인스타그램, 아사히 피드, 또는 번역(429) 중 어디가 문제인지 확인하세요."
           echo "수동 재실행: Actions > Daily fortune > Run workflow (date 입력 가능)"
