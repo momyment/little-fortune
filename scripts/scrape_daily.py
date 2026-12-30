@@ -47,6 +47,7 @@ Exit codes: 0 = collected (or already up to date), 1 = hard error,
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import datetime as dt
 import email.utils
 import html as htmlmod
@@ -60,9 +61,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from write_api import write_api
+from write_api import write_fortunes_api, write_horoscope_api
 
 KST = dt.timezone(dt.timedelta(hours=9))
+HOROSCOPE_CUTOFF_KST = dt.time(9, 0)
+ABC_MAX_OFFAIR_DAYS = 10
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
@@ -431,9 +434,12 @@ def parse_embed_posts(page: str) -> list[dict]:
         is_video = '"is_video":true' in text[m.start():m.start() + 400]
         caption = caption_raw
         try:
-            caption = caption_raw.encode("utf-8").decode("unicode_escape")
-        except Exception:  # noqa: BLE001 - keep the raw caption
-            pass
+            caption = json.loads(f'"{caption_raw}"', strict=False)
+        except Exception:  # noqa: BLE001 - fall back to unicode_escape / raw
+            try:
+                caption = caption_raw.encode("utf-8").decode("unicode_escape")
+            except Exception:  # noqa: BLE001 - keep the raw caption
+                pass
         posted = dt.datetime.fromtimestamp(int(ts), tz=KST).date()
         posts.append(
             {
@@ -447,8 +453,8 @@ def parse_embed_posts(page: str) -> list[dict]:
     return posts
 
 
-def caption_date(caption: str) -> dt.date | None:
-    """'11월 24일 오늘의 띠별 운세입니다.' -> date (year taken from context)."""
+def caption_date(caption: str) -> tuple[int, int] | None:
+    """'11월 24일 오늘의 띠별 운세입니다.' -> (month, day) tuple."""
     m = re.search(r"(\d+)\s*월\s*(\d+)\s*일", caption)
     if not m:
         return None
@@ -503,7 +509,8 @@ def fetch_instagram_post(target: dt.date, shortcode_override: str | None) -> dic
         cap = caption_date(post["caption"])
         month_day = (target.month, target.day)
         # Posts go up at 00:00 KST on the fortune date itself.
-        if post["posted_date"] == target or cap == month_day:
+        near_target = abs((post["posted_date"] - target).days) <= 7
+        if post["posted_date"] == target or (cap == month_day and near_target):
             if cap is not None and cap != month_day:
                 log(f"skipping {post['shortcode']}: caption date mismatch")
                 continue
@@ -533,8 +540,8 @@ def download_image(url: str, dest: str) -> None:
 # ABC horoscope
 # --------------------------------------------------------------------------
 
-def fetch_abc(target: dt.date) -> list[dict] | None:
-    """Fetch the official ABC JSON; return today's entries or None."""
+def fetch_abc_feed(target: dt.date) -> tuple[dt.date, list[dict] | None]:
+    """Fetch the official ABC JSON; return (onair_date, entries_if_target)."""
     raw = http_get(ABC_URL)
     feed = json.loads(raw.decode("utf-8"))
     if not feed:
@@ -547,7 +554,7 @@ def fetch_abc(target: dt.date) -> list[dict] | None:
         raise RuntimeError(f"unexpected ABC onair_date: {onair!r}") from None
     log(f"ABC feed onair_date is {aired} (target {target})")
     if aired != target:
-        return None
+        return aired, None
     entries: list[dict] = []
     for detail in edition.get("detail", []):
         parts = [p.strip() for p in detail.get("horoscope_text", "").split("\t")]
@@ -566,6 +573,12 @@ def fetch_abc(target: dt.date) -> list[dict] | None:
     entries.sort(key=lambda e: e["rank"])
     if len(entries) != 12 or {e["rank"] for e in entries} != set(range(1, 13)):
         raise RuntimeError(f"ABC edition has {len(entries)} entries, expected 12")
+    return aired, entries
+
+
+def fetch_abc(target: dt.date) -> list[dict] | None:
+    """Fetch the official ABC JSON; return today's entries or None."""
+    _, entries = fetch_abc_feed(target)
     return entries
 
 
@@ -651,15 +664,18 @@ def update_fortune(root: str, target: dt.date, post: dict) -> bool:
     index = load_json(index_path, {})
     key = target.isoformat()
     img_path = os.path.join(root, FORTUNES_DIR, f"{key}.jpg")
+    api_index = os.path.join(root, "api", "v1", "fortunes", "index.json")
     if index.get(key) == post["shortcode"] and os.path.exists(img_path):
         log(f"fortune for {key} already collected ({post['shortcode']})")
+        if not os.path.exists(api_index):
+            write_fortunes_api(root)
         return True
     os.makedirs(os.path.join(root, FORTUNES_DIR), exist_ok=True)
     download_image(post["image_url"], img_path)
     index[key] = post["shortcode"]
     dump_json(index_path, index)
     log(f"fortune-index.json: {key} -> {post['shortcode']}")
-    write_api(root)
+    write_fortunes_api(root)
     return True
 
 
@@ -667,32 +683,69 @@ def update_horoscope(root: str, target: dt.date, entries: list[dict]) -> bool:
     path = os.path.join(root, HOROSCOPE_EDITIONS)
     editions = load_json(path, [])
     key = target.isoformat()
+    editions_api = os.path.join(root, "api", "v1", "horoscope", "editions.json")
+    day_api = os.path.join(root, "api", "v1", "horoscope", f"{key}.json")
     if any(e.get("date") == key for e in editions):
         log(f"horoscope for {key} already collected")
+        if not os.path.exists(editions_api) or not os.path.exists(day_api):
+            write_horoscope_api(root)
         return True
     editions.append({"date": key, "entries": entries})
     editions.sort(key=lambda e: e.get("date", ""))
     dump_json(path, editions)
     log(f"horoscope-editions.json: added {key} ({len(entries)} signs)")
-    write_api(root)
+    write_horoscope_api(root)
     return True
 
 
 # --------------------------------------------------------------------------
 
-def collect_once(root: str, target: dt.date, shortcode_override: str | None,
-                 glossary: dict, cache: TranslateCache) -> tuple[bool, bool]:
-    """One attempt. Returns (fortune_satisfied, horoscope_satisfied):
-    True when that side's data for the date is present (newly collected
-    or already there), False when it still needs to be waited for."""
+@dataclass
+class CollectStatus:
+    fortune_done: bool
+    horoscope_done: bool
+    abc_aired: dt.date | None = None
+    abc_error: bool = False
+
+
+def _ensure_api_backfilled(root: str, target: dt.date,
+                           has_fortune: bool, has_horoscope: bool) -> None:
+    """Write api/v1 files only if missing, avoiding timestamp-only commits."""
+    if has_fortune and not os.path.exists(
+        os.path.join(root, "api", "v1", "fortunes", "index.json")
+    ):
+        write_fortunes_api(root)
+    if has_horoscope and target.weekday() < 5:
+        editions_api = os.path.join(root, "api", "v1", "horoscope", "editions.json")
+        day_api = os.path.join(
+            root, "api", "v1", "horoscope", f"{target.isoformat()}.json"
+        )
+        if not os.path.exists(editions_api) or not os.path.exists(day_api):
+            write_horoscope_api(root)
+
+
+def _collect_once_status(root: str, target: dt.date, shortcode_override: str | None,
+                         glossary: dict, cache: TranslateCache) -> CollectStatus:
+    """One attempt returning detailed status for fortune and horoscope."""
     fortune_done = horoscope_done = False
-    try:
-        post = fetch_instagram_post(target, shortcode_override)
-        fortune_done = update_fortune(root, target, post)
-    except LookupError as exc:
-        log(f"fortune not published yet: {exc}")
-    except Exception as exc:  # noqa: BLE001 - reported, retried by caller
-        log(f"fortune collection failed: {exc}")
+    abc_aired: dt.date | None = None
+    abc_error = False
+    key = target.isoformat()
+
+    index = load_json(os.path.join(root, FORTUNE_INDEX), {})
+    img_path = os.path.join(root, FORTUNES_DIR, f"{key}.jpg")
+    if not shortcode_override and key in index and os.path.exists(img_path):
+        log(f"fortune for {key} already collected ({index[key]})")
+        _ensure_api_backfilled(root, target, has_fortune=True, has_horoscope=False)
+        fortune_done = True
+    else:
+        try:
+            post = fetch_instagram_post(target, shortcode_override)
+            fortune_done = update_fortune(root, target, post)
+        except LookupError as exc:
+            log(f"fortune not published yet: {exc}")
+        except Exception as exc:  # noqa: BLE001 - reported, retried by caller
+            log(f"fortune collection failed: {exc}")
 
     # ABC airs on weekdays (Mon-Fri) only: the existing editions skip
     # Sat/Sun (e.g. no 2026-11-14/15), so a missing weekend edition is
@@ -701,26 +754,69 @@ def collect_once(root: str, target: dt.date, shortcode_override: str | None,
         log(f"{target} is a weekend, skipping horoscope (ABC is Mon-Fri)")
         horoscope_done = True
     elif any(
-        e.get("date") == target.isoformat()
+        e.get("date") == key
         for e in load_json(os.path.join(root, HOROSCOPE_EDITIONS), [])
     ):
         log(f"horoscope for {target} already collected")
+        _ensure_api_backfilled(root, target, has_fortune=False, has_horoscope=True)
         horoscope_done = True
     else:
         try:
-            entries = fetch_abc(target)
+            abc_aired, entries = fetch_abc_feed(target)
         except Exception as exc:  # noqa: BLE001 - reported, retried by caller
             log(f"horoscope collection failed: {exc}")
+            abc_error = True
             entries = None
-        if entries is None:
+        if not abc_error and entries is None:
             log("horoscope not published yet")
-        else:
+        elif entries is not None:
             try:
                 translated = translate_entries(entries, glossary, cache)
                 horoscope_done = update_horoscope(root, target, translated)
             except Exception as exc:  # noqa: BLE001 - retried by the wait loop
                 log(f"horoscope translation failed: {exc}")
-    return fortune_done, horoscope_done
+                abc_error = True
+    return CollectStatus(
+        fortune_done=fortune_done,
+        horoscope_done=horoscope_done,
+        abc_aired=abc_aired,
+        abc_error=abc_error,
+    )
+
+
+def collect_once(root: str, target: dt.date, shortcode_override: str | None,
+                 glossary: dict, cache: TranslateCache) -> tuple[bool, bool]:
+    """One attempt. Returns (fortune_satisfied, horoscope_satisfied):
+    True when that side's data for the date is present (newly collected
+    or already there), False when it still needs to be waited for."""
+    status = _collect_once_status(root, target, shortcode_override, glossary, cache)
+    return status.fortune_done, status.horoscope_done
+
+
+def _is_abc_offair(target: dt.date, status: CollectStatus,
+                   now_kst: dt.datetime) -> bool:
+    """True when ABC responded cleanly with a non-target broadcast date,
+    indicating an off-air / holiday day (or a past date ABC moved past)."""
+    if status.horoscope_done or target.weekday() >= 5 or status.abc_error:
+        return False
+    if status.abc_aired is None or status.abc_aired == target:
+        return False
+    if target < now_kst.date():
+        return True
+    return 0 < (target - status.abc_aired).days <= ABC_MAX_OFFAIR_DAYS
+
+
+def _should_wait_for_abc(target: dt.date, status: CollectStatus,
+                         now_kst: dt.datetime) -> bool:
+    """Whether polling ABC further can still succeed today."""
+    if status.horoscope_done or target.weekday() >= 5:
+        return False
+    if status.abc_error:
+        return True
+    if _is_abc_offair(target, status, now_kst):
+        # ABC broadcasts 05:00-08:00 JST; stop waiting after 09:00 KST on target day.
+        return target == now_kst.date() and now_kst.time() < HOROSCOPE_CUTOFF_KST
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -751,28 +847,65 @@ def main(argv: list[str] | None = None) -> int:
     while True:
         attempt += 1
         log(f"attempt {attempt}")
-        fortune_done, horoscope_done = collect_once(
+        status = _collect_once_status(
             root, target, args.fortune_shortcode or None, glossary, cache
         )
-        if fortune_done and horoscope_done:
-            # Both sides done. But "done" also means "already collected":
-            # verify today's data is actually present before finishing.
-            index = load_json(os.path.join(root, FORTUNE_INDEX), {})
-            editions = load_json(os.path.join(root, HOROSCOPE_EDITIONS), [])
-            has_fortune = target.isoformat() in index
-            has_horoscope = target.weekday() >= 5 or any(
-                e.get("date") == target.isoformat() for e in editions
-            )
-            if has_fortune and has_horoscope:
-                write_api(root)
-                log(f"all done for {target}")
-                return 0
+        now_kst = dt.datetime.now(KST)
+        index = load_json(os.path.join(root, FORTUNE_INDEX), {})
+        editions = load_json(os.path.join(root, HOROSCOPE_EDITIONS), [])
+        has_fortune = target.isoformat() in index
+        has_horoscope = target.weekday() >= 5 or any(
+            e.get("date") == target.isoformat() for e in editions
+        )
+        if status.fortune_done and status.horoscope_done and has_fortune and has_horoscope:
+            _ensure_api_backfilled(root, target, has_fortune=True, has_horoscope=True)
+            log(f"all done for {target}")
+            return 0
+
+        need_wait_fortune = not (status.fortune_done and has_fortune)
+        need_wait_horoscope = _should_wait_for_abc(target, status, now_kst)
+        if not need_wait_fortune and not need_wait_horoscope:
+            break
         if time.monotonic() >= deadline:
-            log(f"gave up after {args.wait_minutes} min: {target} not fully published")
-            return 2
-        sleep_for = min(args.poll_seconds, max(0, deadline - time.monotonic()))
+            break
+
+        sleep_for = min(args.poll_seconds, max(0.0, deadline - time.monotonic()))
+        if (
+            not need_wait_fortune
+            and need_wait_horoscope
+            and target == now_kst.date()
+            and now_kst.time() < HOROSCOPE_CUTOFF_KST
+        ):
+            cutoff_dt = dt.datetime.combine(target, HOROSCOPE_CUTOFF_KST, tzinfo=KST)
+            until_cutoff = max(0.0, (cutoff_dt - now_kst).total_seconds())
+            if until_cutoff <= 0:
+                break
+            sleep_for = min(sleep_for, until_cutoff)
+        if sleep_for <= 0:
+            break
         log(f"waiting {sleep_for:.0f}s for publication...")
         time.sleep(sleep_for)
+
+    now_kst = dt.datetime.now(KST)
+    if (
+        status.fortune_done
+        and target.isoformat() in load_json(os.path.join(root, FORTUNE_INDEX), {})
+        and _is_abc_offair(target, status, now_kst)
+    ):
+        waited_or_past_window = (
+            args.wait_minutes > 0
+            or target < now_kst.date()
+            or now_kst.time() >= HOROSCOPE_CUTOFF_KST
+        )
+        if waited_or_past_window:
+            log(
+                f"horoscope not aired for {target} "
+                f"(ABC latest onair_date is {status.abc_aired}); treating as off-air day"
+            )
+            return 0
+
+    log(f"gave up after {args.wait_minutes} min: {target} not fully published")
+    return 2
 
 
 if __name__ == "__main__":
