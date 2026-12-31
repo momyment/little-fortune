@@ -22,6 +22,7 @@ import sys
 
 API_VERSION = 1
 HOROSCOPE_FILE = "horoscope-editions.json"
+HOROSCOPE_OFFAIR_FILE = "horoscope-offair.json"
 FORTUNE_INDEX = "fortune-index.json"
 FORTUNES_DIR = "fortunes"
 API_ROOT = os.path.join("api", "v1")
@@ -110,6 +111,28 @@ def write_horoscope_api(root: str, updated_at: str | None = None) -> list[str]:
     return written_list
 
 
+def write_horoscope_offair_api(root: str, updated_at: str | None = None) -> list[str]:
+    """Write api/v1/horoscope/offair.json from horoscope-offair.json."""
+    raw = load_json(os.path.join(root, HOROSCOPE_OFFAIR_FILE), [])
+    if not isinstance(raw, list):
+        raise ValueError("horoscope-offair.json must be a list of ISO dates")
+    dates = sorted({str(d) for d in raw if isinstance(d, str) and d})
+    stamp = updated_at or utc_now_iso()
+    out_dir = os.path.join(root, API_ROOT, "horoscope")
+    dump_json(
+        os.path.join(out_dir, "offair.json"),
+        {
+            "ok": True,
+            "version": API_VERSION,
+            "type": "horoscope-offair",
+            "updated_at": stamp,
+            "dates": dates,
+        },
+    )
+    print(f"[api] wrote {len(dates)} horoscope off-air date(s) under {out_dir}")
+    return dates
+
+
 def write_fortunes_api(root: str, updated_at: str | None = None) -> list[str]:
     """Backfill / overwrite the fortune index API from fortune-index.json."""
     index = load_json(os.path.join(root, FORTUNE_INDEX), {})
@@ -145,6 +168,7 @@ def write_fortunes_api(root: str, updated_at: str | None = None) -> list[str]:
 def write_api(root: str, updated_at: str | None = None) -> None:
     stamp = updated_at or utc_now_iso()
     write_horoscope_api(root, updated_at=stamp)
+    write_horoscope_offair_api(root, updated_at=stamp)
     write_fortunes_api(root, updated_at=stamp)
 
 

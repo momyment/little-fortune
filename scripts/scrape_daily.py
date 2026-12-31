@@ -61,7 +61,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from write_api import write_fortunes_api, write_horoscope_api
+from write_api import write_fortunes_api, write_horoscope_api, write_horoscope_offair_api
 
 KST = dt.timezone(dt.timedelta(hours=9))
 HOROSCOPE_CUTOFF_KST = dt.time(9, 0)
@@ -84,6 +84,7 @@ IG_UAS = [
 IG_USERNAME = "sinbi_saju"
 IG_EMBED_URL = f"https://www.instagram.com/{IG_USERNAME}/embed/"
 ABC_URL = "https://www.asahi.co.jp/data/ohaasa2020/horoscope.json"
+ABC_SCHEDULE_URL = "https://www.asahi.co.jp/data/ohaasa2020/onair_schedule.json"
 
 # ABC horoscope_st code -> Korean sign name (verified against the
 # 2026-11-24 edition: 04 = かに座 = 게자리 at rank 1, etc.)
@@ -104,6 +105,7 @@ SIGN_BY_CODE = {
 
 FORTUNE_INDEX = "fortune-index.json"
 HOROSCOPE_EDITIONS = "horoscope-editions.json"
+HOROSCOPE_OFFAIR = "horoscope-offair.json"
 FORTUNES_DIR = "fortunes"
 TRANSLATE_CACHE = os.path.join("scripts", "translate-cache.json")
 TRANSLATE_MIN_INTERVAL = 1.0
@@ -582,6 +584,30 @@ def fetch_abc(target: dt.date) -> list[dict] | None:
     return entries
 
 
+def fetch_abc_scheduled_offair(target: dt.date) -> bool:
+    """Return True when ABC's official onair_schedule.json marks target as 休止."""
+    try:
+        raw = http_get(ABC_SCHEDULE_URL, timeout=15)
+        schedule = json.loads(raw.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - best-effort helper
+        log(f"ABC schedule check skipped: {exc}")
+        return False
+    if not isinstance(schedule, list):
+        return False
+    ymd = target.strftime("%Y%m%d")
+    for item in schedule:
+        if not isinstance(item, dict) or item.get("onair_date") != ymd:
+            continue
+        corners = item.get("corner") or []
+        if corners and all(
+            isinstance(c, dict) and "休止" in str(c.get("corner_text") or "")
+            for c in corners
+        ):
+            log(f"ABC schedule marks {target} as 休止 (off-air)")
+            return True
+    return False
+
+
 def translate_entries(entries: list[dict], glossary: dict,
                       cache: TranslateCache) -> list[dict]:
     global _google_rate_limited
@@ -695,7 +721,40 @@ def update_horoscope(root: str, target: dt.date, entries: list[dict]) -> bool:
     dump_json(path, editions)
     log(f"horoscope-editions.json: added {key} ({len(entries)} signs)")
     write_horoscope_api(root)
+    clear_horoscope_offair(root, target)
     return True
+
+
+def record_horoscope_offair(root: str, target: dt.date) -> None:
+    """Record a weekday ABC off-air date in horoscope-offair.json and its API file."""
+    path = os.path.join(root, HOROSCOPE_OFFAIR)
+    dates = load_json(path, [])
+    if not isinstance(dates, list):
+        dates = []
+    key = target.isoformat()
+    offair_api = os.path.join(root, "api", "v1", "horoscope", "offair.json")
+    if key in dates:
+        if not os.path.exists(offair_api):
+            write_horoscope_offair_api(root)
+        return
+    updated = sorted({str(d) for d in dates if isinstance(d, str) and d} | {key})
+    dump_json(path, updated)
+    log(f"horoscope-offair.json: recorded {key}")
+    write_horoscope_offair_api(root)
+
+
+def clear_horoscope_offair(root: str, target: dt.date) -> None:
+    """Remove target from horoscope-offair.json if ABC later published an edition."""
+    path = os.path.join(root, HOROSCOPE_OFFAIR)
+    if not os.path.exists(path):
+        return
+    dates = load_json(path, [])
+    key = target.isoformat()
+    if isinstance(dates, list) and key in dates:
+        updated = [d for d in dates if d != key]
+        dump_json(path, updated)
+        log(f"horoscope-offair.json: cleared {key}")
+        write_horoscope_offair_api(root)
 
 
 # --------------------------------------------------------------------------
@@ -706,6 +765,7 @@ class CollectStatus:
     horoscope_done: bool
     abc_aired: dt.date | None = None
     abc_error: bool = False
+    abc_scheduled_offair: bool = False
 
 
 def _ensure_api_backfilled(root: str, target: dt.date,
@@ -722,6 +782,10 @@ def _ensure_api_backfilled(root: str, target: dt.date,
         )
         if not os.path.exists(editions_api) or not os.path.exists(day_api):
             write_horoscope_api(root)
+    if os.path.exists(os.path.join(root, HOROSCOPE_OFFAIR)) and not os.path.exists(
+        os.path.join(root, "api", "v1", "horoscope", "offair.json")
+    ):
+        write_horoscope_offair_api(root)
 
 
 def _collect_once_status(root: str, target: dt.date, shortcode_override: str | None,
@@ -730,6 +794,7 @@ def _collect_once_status(root: str, target: dt.date, shortcode_override: str | N
     fortune_done = horoscope_done = False
     abc_aired: dt.date | None = None
     abc_error = False
+    abc_scheduled_offair = False
     key = target.isoformat()
 
     index = load_json(os.path.join(root, FORTUNE_INDEX), {})
@@ -769,6 +834,9 @@ def _collect_once_status(root: str, target: dt.date, shortcode_override: str | N
             entries = None
         if not abc_error and entries is None:
             log("horoscope not published yet")
+            if fetch_abc_scheduled_offair(target):
+                abc_scheduled_offair = True
+                record_horoscope_offair(root, target)
         elif entries is not None:
             try:
                 translated = translate_entries(entries, glossary, cache)
@@ -781,6 +849,7 @@ def _collect_once_status(root: str, target: dt.date, shortcode_override: str | N
         horoscope_done=horoscope_done,
         abc_aired=abc_aired,
         abc_error=abc_error,
+        abc_scheduled_offair=abc_scheduled_offair,
     )
 
 
@@ -795,10 +864,12 @@ def collect_once(root: str, target: dt.date, shortcode_override: str | None,
 
 def _is_abc_offair(target: dt.date, status: CollectStatus,
                    now_kst: dt.datetime) -> bool:
-    """True when ABC responded cleanly with a non-target broadcast date,
-    indicating an off-air / holiday day (or a past date ABC moved past)."""
+    """True when ABC responded cleanly with a non-target broadcast date
+    (or official 休止 schedule), indicating an off-air / holiday day."""
     if status.horoscope_done or target.weekday() >= 5 or status.abc_error:
         return False
+    if status.abc_scheduled_offair:
+        return True
     if status.abc_aired is None or status.abc_aired == target:
         return False
     if target < now_kst.date():
@@ -813,6 +884,8 @@ def _should_wait_for_abc(target: dt.date, status: CollectStatus,
         return False
     if status.abc_error:
         return True
+    if status.abc_scheduled_offair:
+        return False
     if _is_abc_offair(target, status, now_kst):
         # ABC broadcasts 05:00-08:00 JST; stop waiting after 09:00 KST on target day.
         return target == now_kst.date() and now_kst.time() < HOROSCOPE_CUTOFF_KST
@@ -893,11 +966,13 @@ def main(argv: list[str] | None = None) -> int:
         and _is_abc_offair(target, status, now_kst)
     ):
         waited_or_past_window = (
-            args.wait_minutes > 0
+            status.abc_scheduled_offair
+            or args.wait_minutes > 0
             or target < now_kst.date()
             or now_kst.time() >= HOROSCOPE_CUTOFF_KST
         )
         if waited_or_past_window:
+            record_horoscope_offair(root, target)
             log(
                 f"horoscope not aired for {target} "
                 f"(ABC latest onair_date is {status.abc_aired}); treating as off-air day"

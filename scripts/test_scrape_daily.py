@@ -80,28 +80,50 @@ class ScrapeDailyTests(unittest.TestCase):
             s, "http_get", return_value=b"\xff\xd8\xff" + b"2" * 60000
         ), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
+        ), mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
         ):
             rc = s.main(["--date", "2026-12-31", "--wait-minutes", "0", "--root", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertEqual((self.root / "api/v1/horoscope/editions.json").read_text(), horoscope_before)
         fortunes_api = json.loads((self.root / "api/v1/fortunes/index.json").read_text())
         self.assertIn("2026-12-31", fortunes_api["fortunes"])
+        offair_api = json.loads((self.root / "api/v1/horoscope/offair.json").read_text())
+        self.assertIn("2026-12-31", offair_api["dates"])
 
     def test_early_morning_wait0_returns_2_when_abc_not_published(self):
         self._seed_fortune("2026-12-31")
         FakeDateTime.current_now = dt.datetime(2026, 12, 31, 6, 35, tzinfo=s.KST)
         with mock.patch.object(s.dt, "datetime", FakeDateTime), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
+        ), mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
         ):
             rc = s.main(["--date", "2026-12-31", "--wait-minutes", "0", "--root", str(self.root)])
         self.assertEqual(rc, 2)
+
+    def test_scheduled_offair_exits_0_at_0635_without_waiting(self):
+        self._seed_fortune("2026-12-31")
+        FakeDateTime.current_now = dt.datetime(2026, 12, 31, 6, 35, tzinfo=s.KST)
+        with mock.patch.object(s.dt, "datetime", FakeDateTime), mock.patch.object(
+            s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
+        ), mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=True
+        ), mock.patch("time.sleep") as sleep_mock:
+            rc = s.main(["--date", "2026-12-31", "--wait-minutes", "105", "--root", str(self.root)])
+        self.assertEqual(rc, 0)
+        sleep_mock.assert_not_called()
+        offair_api = json.loads((self.root / "api/v1/horoscope/offair.json").read_text())
+        self.assertEqual(offair_api["dates"], ["2026-12-31"])
 
     def test_after_cutoff_offair_exits_0_without_sleeping(self):
         self._seed_fortune("2026-12-31")
         FakeDateTime.current_now = dt.datetime(2026, 12, 31, 11, 30, tzinfo=s.KST)
         with mock.patch.object(s.dt, "datetime", FakeDateTime), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
-        ) as abc, mock.patch("time.sleep") as sleep_mock:
+        ) as abc, mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
+        ), mock.patch("time.sleep") as sleep_mock:
             rc = s.main(["--date", "2026-12-31", "--wait-minutes", "105", "--root", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertEqual(abc.call_count, 1)
@@ -118,7 +140,9 @@ class ScrapeDailyTests(unittest.TestCase):
 
         with mock.patch.object(s.dt, "datetime", FakeDateTime), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
-        ) as abc, mock.patch("time.sleep", side_effect=fake_sleep):
+        ) as abc, mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
+        ), mock.patch("time.sleep", side_effect=fake_sleep):
             rc = s.main([
                 "--date", "2026-12-31",
                 "--wait-minutes", "105",
@@ -134,6 +158,8 @@ class ScrapeDailyTests(unittest.TestCase):
         FakeDateTime.current_now = dt.datetime(2026, 12, 31, 11, 30, tzinfo=s.KST)
         with mock.patch.object(s.dt, "datetime", FakeDateTime), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 15), None)
+        ), mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
         ):
             rc = s.main(["--date", "2026-12-31", "--wait-minutes", "0", "--root", str(self.root)])
         self.assertEqual(rc, 2)
@@ -153,6 +179,8 @@ class ScrapeDailyTests(unittest.TestCase):
             s, "fetch_instagram_post", side_effect=LookupError("not found")
         ), mock.patch.object(
             s, "fetch_abc_feed", return_value=(dt.date(2026, 12, 29), None)
+        ), mock.patch.object(
+            s, "fetch_abc_scheduled_offair", return_value=False
         ):
             rc = s.main(["--date", "2026-12-31", "--wait-minutes", "0", "--root", str(self.root)])
         self.assertEqual(rc, 2)

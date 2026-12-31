@@ -108,7 +108,17 @@ function mountSlackPins() {
     return section;
   }
 
+  function ensureTarotTab() {
+    var nav = document.querySelector('nav.fortune-nav[aria-label="운세 종류"]');
+    if (!nav || nav.querySelector('a[href$="/tarot/"]')) return;
+    var link = document.createElement("a");
+    link.href = "/little-fortune/tarot/";
+    link.textContent = "타로 운세";
+    nav.appendChild(link);
+  }
+
   function place() {
+    ensureTarotTab();
     var reader = document.querySelector("section.reader");
     if (!reader || !reader.parentNode) return;
     if (!card) card = build();
