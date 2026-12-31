@@ -13,7 +13,7 @@ export default function TarotPage() {
       <FortuneHeader active="tarot" />
       <div className="fortune-credit">
         <span className="source">
-          <span className="spark">✦</span> 보태니컬 타로 원카드
+          <span className="spark">✦</span> 보태니컬 타로 78장 원카드
         </span>
       </div>
       <TarotReader />
