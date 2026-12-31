@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "version": 1,
+  "type": "horoscope-offair",
+  "updated_at": "2026-12-31T00:11:35Z",
+  "dates": [
+    "2026-12-30",
+    "2026-12-31"
+  ]
+}

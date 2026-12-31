@@ -69,6 +69,10 @@
   font-size: 13px;
 }
 
+.fortune-nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
 @media (max-width: 640px) {
   .slack-pin {
     padding: 16px 12px 14px;

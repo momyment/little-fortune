@@ -42,7 +42,7 @@ function saveScrollOnNav(event: React.MouseEvent<HTMLAnchorElement>) {
 export function FortuneHeader({
   active,
 }: {
-  active: "zodiac" | "horoscope";
+  active: "zodiac" | "horoscope" | "tarot";
 }) {
   useLayoutEffect(() => {
     try {
@@ -85,6 +85,13 @@ export function FortuneHeader({
           aria-current={active === "horoscope" ? "page" : undefined}
         >
           별자리 운세
+        </a>
+        <a
+          href={withBasePath("/tarot/")}
+          onClick={saveScrollOnNav}
+          aria-current={active === "tarot" ? "page" : undefined}
+        >
+          타로 운세
         </a>
       </nav>
     </>

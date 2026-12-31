@@ -104,19 +104,21 @@ jobs:
 
       - name: Commit built pages to main
         if: steps.decide.outputs.rebuild == 'true'
-        # 별자리 페이지만 site/에서 빌드한다. 띠별 인덱스와 구 _next
-        # 청크, api/ 데이터 파일은 그대로 두고 horoscope/ 와 새 청크만
+        # 별자리·타로 페이지를 site/에서 빌드한다. 띠별 인덱스와 구 _next
+        # 청크, api/ 데이터 파일은 그대로 두고 horoscope/, tarot/ 와 새 청크만
         # 덮어쓴다. 이 커밋이 푸시되면 브랜치 배포가 새 결과물을 올린다.
         run: |
           test -d site/out/horoscope
-          rm -rf horoscope
+          test -d site/out/tarot
+          rm -rf horoscope tarot
           cp -r site/out/horoscope horoscope
+          cp -r site/out/tarot tarot
           if [ -d site/out/_next ]; then
             cp -a site/out/_next/. _next/
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add horoscope _next
+          git add horoscope tarot _next
           if git diff --cached --quiet; then
             echo "No built pages to commit."
           else

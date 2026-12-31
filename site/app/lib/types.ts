@@ -30,6 +30,14 @@ export interface HoroscopeEditionResponse {
   edition: HoroscopeEdition;
 }
 
+export interface HoroscopeOffairResponse {
+  ok: boolean;
+  version: number;
+  type: "horoscope-offair";
+  updated_at: string;
+  dates: string[];
+}
+
 export interface FortuneItem {
   shortcode: string;
   image: string;
