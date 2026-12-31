@@ -8,14 +8,23 @@ import {
   type TarotCard,
   type TarotSuit,
 } from "../lib/tarotDeck";
+import {
+  SPREAD_THEMES,
+  buildSpreadSynthesis,
+  formatSpreadShareText,
+  type SpreadCardItem,
+  type SpreadThemeId,
+} from "../lib/tarotSpread";
 import { formatKoreanDate, todayKst } from "../lib/dates";
 import { withBasePath } from "../lib/basePath";
 import { copyText } from "../lib/clipboard";
 import { TarotCardBackArt } from "./TarotArt";
 
 const TAROT_DAILY_KEY = "little-fortune-tarot-v1";
+const TAROT_SPREAD_KEY = "little-fortune-tarot-spread-v1";
 const FAN_COUNT = 7;
 
+type ReadingMode = "single" | "spread3";
 type Stage = "idle" | "shuffling" | "spread" | "revealing" | "revealed";
 type GalleryFilter = "all" | TarotSuit;
 
@@ -24,6 +33,17 @@ interface DrawnReading {
   cardId: string;
   reversed: boolean;
   isDailyFirst: boolean;
+}
+
+interface StoredSpreadEntry {
+  cardId: string;
+  reversed: boolean;
+}
+
+interface DrawnSpread {
+  date: string;
+  themeId: SpreadThemeId;
+  items: [StoredSpreadEntry, StoredSpreadEntry, StoredSpreadEntry];
 }
 
 const SPARKLES = [
@@ -56,6 +76,8 @@ const FLASH_STARS = [
   { fx: "25vw", fy: "20vh", fdelay: "210ms", fsize: "15px", frot: "-130deg", char: "⋆" },
 ];
 
+const CIRCLED_NUMS = ["①", "②", "③"];
+
 function cardImageUrl(card: TarotCard): string {
   return withBasePath(`/tarot-cards/${card.id}.webp`);
 }
@@ -64,6 +86,21 @@ function drawRandomReading(date: string, isDailyFirst: boolean): DrawnReading {
   const picked = DRAWABLE_DECK[Math.floor(Math.random() * DRAWABLE_DECK.length)];
   const reversed = Math.random() < 0.25;
   return { date, cardId: picked.id, reversed, isDailyFirst };
+}
+
+function drawUniqueSpread(date: string, themeId: SpreadThemeId): DrawnSpread {
+  const pool = [...DRAWABLE_DECK];
+  const chosen: StoredSpreadEntry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const [card] = pool.splice(idx, 1);
+    chosen.push({ cardId: card.id, reversed: Math.random() < 0.25 });
+  }
+  return {
+    date,
+    themeId,
+    items: chosen as [StoredSpreadEntry, StoredSpreadEntry, StoredSpreadEntry],
+  };
 }
 
 function resolveSavedCard(rawId: unknown): TarotCard | undefined {
@@ -90,17 +127,85 @@ function formatTarotShareText(card: TarotCard, reading: DrawnReading): string {
   ].join("\n");
 }
 
+function RevealedCardFigure({
+  card,
+  reversed,
+  compact,
+  slotIndex = 0,
+}: {
+  card: TarotCard;
+  reversed: boolean;
+  compact?: boolean;
+  slotIndex?: number;
+}) {
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 35 });
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const px = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    setTilt({
+      rx: (0.5 - py) * 14,
+      ry: (px - 0.5) * 16,
+      mx: Math.round(px * 100),
+      my: Math.round(py * 100),
+    });
+  }
+
+  return (
+    <div
+      className="tarot-card-tilt"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setTilt({ rx: 0, ry: 0, mx: 50, my: 35 })}
+      style={
+        {
+          "--tilt-x": `${tilt.rx.toFixed(2)}deg`,
+          "--tilt-y": `${tilt.ry.toFixed(2)}deg`,
+        } as React.CSSProperties
+      }
+    >
+      <div
+        className={compact ? "tarot-card-3d is-compact" : "tarot-card-3d"}
+        style={{ "--slot-i": slotIndex } as React.CSSProperties}
+      >
+        <div className="tarot-card-face">
+          <img
+            className={reversed ? "tarot-card-img is-reversed" : "tarot-card-img"}
+            src={cardImageUrl(card)}
+            alt={`${card.nameKo} (${card.nameEn})`}
+            width={624}
+            height={936}
+          />
+          <div className="tarot-prism-glint" aria-hidden="true" />
+          <div
+            className="tarot-foil-sheen"
+            aria-hidden="true"
+            style={
+              {
+                "--mx": `${tilt.mx}%`,
+                "--my": `${tilt.my}%`,
+              } as React.CSSProperties
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TarotReader() {
   const [today, setToday] = useState("");
+  const [mode, setMode] = useState<ReadingMode>("single");
+  const [spreadThemeId, setSpreadThemeId] = useState<SpreadThemeId>("daily_flow");
   const [stage, setStage] = useState<Stage>("idle");
   const [reading, setReading] = useState<DrawnReading | null>(null);
-  const [chosenFanIndex, setChosenFanIndex] = useState<number | null>(null);
+  const [spread, setSpread] = useState<DrawnSpread | null>(null);
+  const [pickedFanIndices, setPickedFanIndices] = useState<number[]>([]);
   const [hasDailyDrawn, setHasDailyDrawn] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all");
   const [flashRun, setFlashRun] = useState(0);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 35 });
 
   const timersRef = useRef<number[]>([]);
 
@@ -128,6 +233,20 @@ export default function TarotReader() {
         setStage("revealed");
       }
     } catch {}
+    try {
+      const savedSpread = JSON.parse(localStorage.getItem(TAROT_SPREAD_KEY) ?? "null");
+      if (
+        savedSpread?.date === current &&
+        Array.isArray(savedSpread.items) &&
+        savedSpread.items.length === 3 &&
+        savedSpread.items.every((item: StoredSpreadEntry) => resolveSavedCard(item?.cardId))
+      ) {
+        setSpread(savedSpread as DrawnSpread);
+        if (SPREAD_THEMES.some((t) => t.id === savedSpread.themeId)) {
+          setSpreadThemeId(savedSpread.themeId);
+        }
+      }
+    } catch {}
     return () => clearTimers();
   }, []);
 
@@ -139,12 +258,53 @@ export default function TarotReader() {
     } catch {}
   }
 
+  function persistSpread(next: DrawnSpread) {
+    try {
+      localStorage.setItem(TAROT_SPREAD_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  function preloadCardImages(cardIds: string[]) {
+    if (typeof window === "undefined") return;
+    for (const id of cardIds) {
+      const c = DRAWABLE_DECK.find((item) => item.id === id);
+      if (c) {
+        const img = new window.Image();
+        img.src = cardImageUrl(c);
+      }
+    }
+  }
+
+  function runFlashTransition(onPeak: () => void, fromSpread: boolean) {
+    clearTimers();
+    setCopied(false);
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setFlashRun(0);
+      onPeak();
+      setStage("revealed");
+      return;
+    }
+
+    if (fromSpread) setStage("revealing");
+    setFlashRun((prev) => prev + 1);
+
+    const revealTimer = window.setTimeout(() => {
+      onPeak();
+      setStage("revealed");
+    }, 430);
+    const cleanupTimer = window.setTimeout(() => {
+      setFlashRun(0);
+    }, 1480);
+    timersRef.current.push(revealTimer, cleanupTimer);
+  }
+
   function startShuffle() {
     clearTimers();
-    setChosenFanIndex(null);
+    setPickedFanIndices([]);
     setCopied(false);
     setFlashRun(0);
-    setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       setStage("spread");
@@ -157,71 +317,85 @@ export default function TarotReader() {
     timersRef.current.push(t);
   }
 
-  function triggerFlashReveal(next: DrawnReading, fromSpread: boolean) {
+  function switchMode(nextMode: ReadingMode) {
+    if (nextMode === mode) return;
     clearTimers();
-    const targetCard = DRAWABLE_DECK.find((c) => c.id === next.cardId);
-    if (targetCard && typeof window !== "undefined") {
-      const preload = new window.Image();
-      preload.src = cardImageUrl(targetCard);
-    }
-    setReading(next);
-    persistDailyIfNeeded(next);
+    setFlashRun(0);
+    setPickedFanIndices([]);
     setCopied(false);
-    setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
+    setMode(nextMode);
+    if (nextMode === "single") {
+      setStage(reading ? "revealed" : "idle");
+    } else {
+      setStage(spread ? "revealed" : "idle");
+    }
+  }
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      setFlashRun(0);
-      setStage("revealed");
+  function pickFanCard(fanIdx: number) {
+    if (stage !== "spread") return;
+    const currentDate = today || todayKst();
+
+    if (mode === "single") {
+      setPickedFanIndices([fanIdx]);
+      const next = drawRandomReading(currentDate, !hasDailyDrawn);
+      preloadCardImages([next.cardId]);
+      runFlashTransition(() => {
+        setReading(next);
+        persistDailyIfNeeded(next);
+      }, true);
       return;
     }
 
-    if (fromSpread) setStage("revealing");
-    setFlashRun((prev) => prev + 1);
+    if (pickedFanIndices.includes(fanIdx)) return;
+    const updated = [...pickedFanIndices, fanIdx];
+    setPickedFanIndices(updated);
+    if (updated.length < 3) return;
 
-    // 화면 전체 섬광이 최고조(흰·금빛 절정)에 달하는 순간 카드를 전환한다.
-    const revealTimer = window.setTimeout(() => {
-      setStage("revealed");
-    }, 430);
-    const cleanupTimer = window.setTimeout(() => {
-      setFlashRun(0);
-    }, 1480);
-    timersRef.current.push(revealTimer, cleanupTimer);
+    const nextSpread = drawUniqueSpread(currentDate, spreadThemeId);
+    preloadCardImages(nextSpread.items.map((item) => item.cardId));
+    runFlashTransition(() => {
+      setSpread(nextSpread);
+      persistSpread(nextSpread);
+    }, true);
   }
 
-  function pickCard(fanIdx: number) {
-    if (stage !== "spread") return;
-    setChosenFanIndex(fanIdx);
-    const currentDate = today || todayKst();
-    const next = drawRandomReading(currentDate, !hasDailyDrawn);
-    triggerFlashReveal(next, true);
-  }
+  const activeTheme = useMemo(
+    () => SPREAD_THEMES.find((t) => t.id === spreadThemeId) ?? SPREAD_THEMES[0],
+    [spreadThemeId],
+  );
 
-  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    if (stage !== "revealed") return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const px = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const py = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    setTilt({
-      rx: (0.5 - py) * 14,
-      ry: (px - 0.5) * 16,
-      mx: Math.round(px * 100),
-      my: Math.round(py * 100),
-    });
-  }
-
-  function resetTilt() {
-    setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
-  }
+  const revealedTheme = useMemo(() => {
+    const id = spread?.themeId ?? spreadThemeId;
+    return SPREAD_THEMES.find((t) => t.id === id) ?? SPREAD_THEMES[0];
+  }, [spread, spreadThemeId]);
 
   const card = useMemo(
     () => (reading ? TAROT_DECK.find((c) => c.id === reading.cardId) ?? null : null),
     [reading],
   );
+
+  const spreadItems = useMemo((): [SpreadCardItem, SpreadCardItem, SpreadCardItem] | null => {
+    if (!spread) return null;
+    const resolved = spread.items
+      .map((entry) => {
+        const found = resolveSavedCard(entry.cardId);
+        return found ? { card: found, reversed: entry.reversed } : null;
+      })
+      .filter((x): x is SpreadCardItem => x !== null);
+    if (resolved.length !== 3) return null;
+    return resolved as [SpreadCardItem, SpreadCardItem, SpreadCardItem];
+  }, [spread]);
+
+  const synthesis = useMemo(() => {
+    if (!spreadItems) return null;
+    return buildSpreadSynthesis(revealedTheme.id, spreadItems);
+  }, [revealedTheme.id, spreadItems]);
+
   const availableSuits = useMemo(() => {
     const order: TarotSuit[] = ["major", "wands", "cups", "swords", "pentacles"];
     return order.filter((suit) => DRAWABLE_DECK.some((c) => c.suit === suit));
   }, []);
+
   const galleryCards = useMemo(
     () =>
       galleryFilter === "all"
@@ -240,6 +414,10 @@ export default function TarotReader() {
       ? card.reversedSummary
       : card.uprightSummary
     : "";
+
+  const isSpread3 = mode === "spread3";
+  const showSingleResult = !isSpread3 && stage === "revealed" && card && reading;
+  const showSpreadResult = isSpread3 && stage === "revealed" && spreadItems && synthesis;
 
   return (
     <section className="reader">
@@ -271,7 +449,9 @@ export default function TarotReader() {
 
       <div className="reader-top">
         <div>
-          <span className="badge">DAILY TAROT</span>
+          <span className="badge">
+            {isSpread3 ? "3-CARD SPREAD" : "DAILY TAROT"}
+          </span>
           <h2>{today ? formatKoreanDate(today) : "오늘의 타로"}</h2>
         </div>
         <button
@@ -288,9 +468,66 @@ export default function TarotReader() {
         </button>
       </div>
 
+      <div className="tarot-mode-bar" role="tablist" aria-label="타로 리딩 방식">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "single"}
+          className={mode === "single" ? "tarot-mode-btn active" : "tarot-mode-btn"}
+          onClick={() => switchMode("single")}
+        >
+          원카드 (1장)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "spread3"}
+          className={mode === "spread3" ? "tarot-mode-btn active" : "tarot-mode-btn"}
+          onClick={() => switchMode("spread3")}
+        >
+          쓰리 카드 조합 리딩 (3장)
+        </button>
+      </div>
+
+      {isSpread3 && (
+        <div className="tarot-theme-panel">
+          <div className="tarot-theme-tabs" role="group" aria-label="쓰리 카드 주제">
+            {SPREAD_THEMES.map((theme) => (
+              <button
+                key={theme.id}
+                type="button"
+                className={
+                  spreadThemeId === theme.id
+                    ? "tarot-theme-btn active"
+                    : "tarot-theme-btn"
+                }
+                aria-pressed={spreadThemeId === theme.id}
+                onClick={() => {
+                  if (theme.id === spreadThemeId) return;
+                  setSpreadThemeId(theme.id);
+                  setPickedFanIndices([]);
+                  setCopied(false);
+                  if (stage === "revealed" || stage === "revealing") {
+                    setStage("idle");
+                  }
+                }}
+              >
+                {theme.label}
+              </button>
+            ))}
+          </div>
+          <p className="tarot-theme-desc">
+            {activeTheme.subtitle}
+            <span>
+              {activeTheme.positions.map((p, i) => `${CIRCLED_NUMS[i]} ${p}`).join("  ·  ")}
+            </span>
+          </p>
+        </div>
+      )}
+
       <div
         className={stage === "revealed" ? "tarot-stage is-revealed" : "tarot-stage"}
-        style={{ marginTop: "20px" }}
+        style={{ marginTop: "16px" }}
       >
         <div className="tarot-ambient" aria-hidden="true" />
         {stage === "revealed" && <div className="tarot-stage-rays" aria-hidden="true" />}
@@ -301,12 +538,16 @@ export default function TarotReader() {
               <h3>
                 {stage === "shuffling"
                   ? "카드를 정성껏 섞고 있어요"
-                  : "마음을 가라앉히고 카드를 섞어보세요"}
+                  : isSpread3
+                    ? `${activeTheme.label} — 3장을 뽑아 흐름을 엮어볼까요?`
+                    : "마음을 가라앉히고 카드를 섞어보세요"}
               </h3>
               <p>
                 {stage === "shuffling"
-                  ? "잠시 후 펼쳐지는 7장 중 끌리는 카드 1장을 고르면 됩니다."
-                  : `${DRAWABLE_DECK.length}장의 타로 카드가 오늘 나에게 필요한 한 마디를 들려줍니다.`}
+                  ? isSpread3
+                    ? "잠시 후 펼쳐지는 7장 중 끌리는 카드 3장을 순서대로 고르면 됩니다."
+                    : "잠시 후 펼쳐지는 7장 중 끌리는 카드 1장을 고르면 됩니다."
+                  : `${DRAWABLE_DECK.length}장의 타로 카드가 오늘 나에게 필요한 이야기를 들려줍니다.`}
               </p>
             </div>
             <div
@@ -337,7 +578,11 @@ export default function TarotReader() {
                 disabled={stage === "shuffling"}
                 onClick={startShuffle}
               >
-                {stage === "shuffling" ? "셔플 중…" : "카드 섞고 1장 뽑기"}
+                {stage === "shuffling"
+                  ? "셔플 중…"
+                  : isSpread3
+                    ? "카드 섞고 3장 뽑기"
+                    : "카드 섞고 1장 뽑기"}
               </button>
             </div>
           </>
@@ -349,10 +594,35 @@ export default function TarotReader() {
               <h3>
                 {stage === "revealing"
                   ? "카드의 빛이 깨어나고 있어요…"
-                  : "눈길이 머무는 카드 한 장을 골라주세요"}
+                  : isSpread3
+                    ? `${CIRCLED_NUMS[pickedFanIndices.length] ?? "③"} ${
+                        activeTheme.positions[pickedFanIndices.length] ?? activeTheme.positions[2]
+                      } 카드를 골라주세요 (${pickedFanIndices.length}/3)`
+                    : "눈길이 머무는 카드 한 장을 골라주세요"}
               </h3>
-              <p>7장의 카드 중 직감이 이끄는 카드를 터치하면 오늘의 메시지가 열립니다.</p>
+              <p>
+                {isSpread3
+                  ? "3장을 모두 선택하면 세 카드의 조합과 연결된 이야기가 한 번에 열립니다."
+                  : "7장의 카드 중 직감이 이끄는 카드를 터치하면 오늘의 메시지가 열립니다."}
+              </p>
             </div>
+
+            {isSpread3 && (
+              <div className="tarot-slot-tracker" aria-label="선택된 카드 슬롯">
+                {activeTheme.positions.map((pos, idx) => {
+                  const filled = idx < pickedFanIndices.length;
+                  return (
+                    <span
+                      key={pos}
+                      className={filled ? "tarot-slot-pill is-filled" : "tarot-slot-pill"}
+                    >
+                      {CIRCLED_NUMS[idx]} {pos} {filled ? "✓" : ""}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
             <div
               className={
                 stage === "revealing" ? "tarot-fan is-picking" : "tarot-fan"
@@ -365,14 +635,15 @@ export default function TarotReader() {
                 const offset = idx - mid;
                 const angle = offset * 7;
                 const ty = Math.abs(offset) * Math.abs(offset) * 3.8;
+                const pickOrder = pickedFanIndices.indexOf(idx);
+                const isChosen = pickOrder !== -1;
                 return (
                   <button
                     key={idx}
                     type="button"
+                    disabled={stage === "revealing" || isChosen}
                     className={
-                      chosenFanIndex === idx
-                        ? "tarot-fan-card is-chosen"
-                        : "tarot-fan-card"
+                      isChosen ? "tarot-fan-card is-chosen" : "tarot-fan-card"
                     }
                     aria-label={`${idx + 1}번째 타로 카드 뽑기`}
                     style={
@@ -383,9 +654,12 @@ export default function TarotReader() {
                         "--fan-y": `${ty}px`,
                       } as React.CSSProperties
                     }
-                    onClick={() => pickCard(idx)}
+                    onClick={() => pickFanCard(idx)}
                   >
                     <TarotCardBackArt />
+                    {isSpread3 && isChosen && (
+                      <span className="tarot-fan-badge">{pickOrder + 1}</span>
+                    )}
                   </button>
                 );
               })}
@@ -393,7 +667,7 @@ export default function TarotReader() {
           </>
         )}
 
-        {stage === "revealed" && card && reading && (
+        {showSingleResult && (
           <>
             <div className="tarot-reveal-wrap">
               <div className="tarot-halo-ring" aria-hidden="true" />
@@ -415,47 +689,11 @@ export default function TarotReader() {
                   </span>
                 ))}
               </div>
-              <div
-                className="tarot-card-tilt"
-                onPointerMove={handlePointerMove}
-                onPointerLeave={resetTilt}
-                style={
-                  {
-                    "--tilt-x": `${tilt.rx.toFixed(2)}deg`,
-                    "--tilt-y": `${tilt.ry.toFixed(2)}deg`,
-                  } as React.CSSProperties
-                }
-              >
-                <div
-                  key={`${card.id}-${reading.reversed ? "r" : "u"}`}
-                  className="tarot-card-3d"
-                >
-                  <div className="tarot-card-face">
-                    <img
-                      className={
-                        reading.reversed
-                          ? "tarot-card-img is-reversed"
-                          : "tarot-card-img"
-                      }
-                      src={cardImageUrl(card)}
-                      alt={`${card.nameKo} (${card.nameEn})`}
-                      width={624}
-                      height={936}
-                    />
-                    <div className="tarot-prism-glint" aria-hidden="true" />
-                    <div
-                      className="tarot-foil-sheen"
-                      aria-hidden="true"
-                      style={
-                        {
-                          "--mx": `${tilt.mx}%`,
-                          "--my": `${tilt.my}%`,
-                        } as React.CSSProperties
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
+              <RevealedCardFigure
+                key={`${card.id}-${reading.reversed ? "r" : "u"}`}
+                card={card}
+                reversed={reading.reversed}
+              />
             </div>
             <div className="tarot-actions">
               <button
@@ -480,9 +718,68 @@ export default function TarotReader() {
             </div>
           </>
         )}
+
+        {showSpreadResult && (
+          <>
+            <div className="tarot-spread-grid">
+              {spreadItems.map((item, idx) => (
+                <div key={`${item.card.id}-${idx}`} className="tarot-spread-col">
+                  <span className="tarot-spread-pos">
+                    {CIRCLED_NUMS[idx]} {revealedTheme.positions[idx]}
+                  </span>
+                  <RevealedCardFigure
+                    card={item.card}
+                    reversed={item.reversed}
+                    compact
+                    slotIndex={idx}
+                  />
+                  <div className="tarot-spread-caption">
+                    <strong>
+                      {item.card.suit === "major" ? `${item.card.numeral}. ` : ""}
+                      {item.card.nameKo}
+                    </strong>
+                    <span
+                      className={
+                        item.reversed
+                          ? "tarot-dir-mini is-reversed"
+                          : "tarot-dir-mini is-upright"
+                      }
+                    >
+                      {item.reversed ? "역방향" : "정방향"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="tarot-actions">
+              <button
+                type="button"
+                className="tarot-primary-btn"
+                onClick={async () => {
+                  const dateKey = spread?.date || today || todayKst();
+                  const ok = await copyText(
+                    formatSpreadShareText(dateKey, revealedTheme, spreadItems, synthesis),
+                  );
+                  if (!ok) return;
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                }}
+              >
+                {copied ? "복사됨 ✓" : "3카드 조합 리딩 복사"}
+              </button>
+              <button
+                type="button"
+                className="tarot-secondary-btn"
+                onClick={startShuffle}
+              >
+                다시 섞어서 3장 뽑기
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {stage === "revealed" && card && reading && (
+      {showSingleResult && (
         <article className="tarot-reading" aria-live="polite">
           <div className="tarot-reading-head">
             <div>
@@ -544,6 +841,60 @@ export default function TarotReader() {
         </article>
       )}
 
+      {showSpreadResult && (
+        <article className="tarot-reading tarot-spread-reading" aria-live="polite">
+          <div className="tarot-reading-head">
+            <div>
+              <div className="tarot-badges">
+                <span className="tarot-orientation is-upright">
+                  {revealedTheme.label} 조합 리딩
+                </span>
+                {synthesis.patternBadges.map((badge) => (
+                  <span key={badge} className="tarot-suit-tag">
+                    {badge}
+                  </span>
+                ))}
+              </div>
+              <h3 className="tarot-reading-title">{synthesis.headline}</h3>
+            </div>
+          </div>
+
+          <div className="tarot-synthesis-box">
+            <strong>✦ 세 카드가 이어주는 이야기</strong>
+            <p className="tarot-summary">{synthesis.story}</p>
+            <div className="tarot-pattern-notes">
+              <p>· {synthesis.elementNote}</p>
+              <p>· {synthesis.directionNote}</p>
+            </div>
+          </div>
+
+          <div className="tarot-aspects">
+            {spreadItems.map((item, idx) => {
+              const itemKeywords = item.reversed
+                ? item.card.reversedKeywords
+                : item.card.uprightKeywords;
+              const itemSummary = item.reversed
+                ? item.card.reversedSummary
+                : item.card.uprightSummary;
+              return (
+                <div key={`${item.card.id}-${idx}`} className="tarot-aspect">
+                  <strong>
+                    {CIRCLED_NUMS[idx]} {revealedTheme.positions[idx]} —{" "}
+                    {item.card.nameKo} ({item.reversed ? "역" : "정"})
+                  </strong>
+                  <div className="tarot-mini-kws">
+                    {itemKeywords.map((kw) => (
+                      <span key={kw}>#{kw}</span>
+                    ))}
+                  </div>
+                  <p>{itemSummary}</p>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+      )}
+
       <div className="tarot-gallery-toggle">
         <button
           type="button"
@@ -599,16 +950,17 @@ export default function TarotReader() {
                 className="tarot-gallery-item"
                 onClick={() => {
                   const currentDate = today || todayKst();
+                  setMode("single");
                   window.scrollTo({ top: 180, behavior: "smooth" });
-                  triggerFlashReveal(
-                    {
+                  preloadCardImages([item.id]);
+                  runFlashTransition(() => {
+                    setReading({
                       date: currentDate,
                       cardId: item.id,
                       reversed: false,
                       isDailyFirst: false,
-                    },
-                    false,
-                  );
+                    });
+                  }, false);
                 }}
               >
                 <div className="tarot-gallery-thumb">
