@@ -222,6 +222,242 @@
   animation: tarot-card-charge 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.tarot-fan:not(.is-picking) .tarot-fan-card.is-chosen {
+  z-index: 9;
+  transform:
+    translateX(calc(var(--fan-offset, 0) * var(--fan-step)))
+    translateY(calc(var(--fan-y, 0px) - 24px))
+    rotate(calc(var(--fan-angle, 0deg) * 0.42))
+    scale(1.06);
+  box-shadow: 0 20px 34px #18271e44, 0 0 22px #ebd07f88;
+}
+
+.tarot-fan-badge {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #344f3c;
+  color: #fffef9;
+  border: 2px solid #e6c677;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px #18271e44;
+}
+
+/* ── 모드 / 쓰리 카드 주제 선택 & 스프레드 그리드 ── */
+.tarot-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tarot-mode-btn {
+  padding: 10px 12px;
+  border: 1px solid #dfe3d7;
+  border-radius: 12px;
+  background: #f5f6ed;
+  color: #53634c;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.tarot-mode-btn.active {
+  background: #344f3c;
+  border-color: #344f3c;
+  color: #fffef9;
+}
+
+.tarot-theme-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e3e6d8;
+  border-radius: 12px;
+  background: #fafaf2;
+  text-align: center;
+}
+
+.tarot-theme-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tarot-theme-btn {
+  padding: 6px 12px;
+  border: 1px solid #d7dccb;
+  border-radius: 999px;
+  background: #fff;
+  color: #465a42;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tarot-theme-btn.active {
+  background: #536e4b;
+  border-color: #536e4b;
+  color: #fffef9;
+}
+
+.tarot-theme-desc {
+  margin: 9px 0 0;
+  font-size: 12px;
+  color: #677460;
+  line-height: 1.6;
+}
+
+.tarot-theme-desc span {
+  display: block;
+  margin-top: 2px;
+  font-weight: 600;
+  color: #496045;
+}
+
+.tarot-slot-tracker {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tarot-slot-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed #c8cfb9;
+  background: #fffef9cc;
+  color: #6f7c68;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tarot-slot-pill.is-filled {
+  border-style: solid;
+  border-color: #344f3c;
+  background: #e6efe4;
+  color: #2f4d35;
+}
+
+.tarot-spread-grid {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.tarot-spread-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  perspective: 1100px;
+}
+
+.tarot-spread-pos {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffdf5;
+  border: 1px solid #dfd4b2;
+  color: #5c4e2c;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tarot-card-3d.is-compact {
+  width: 176px;
+  height: 264px;
+  animation-delay: calc(var(--slot-i, 0) * 110ms);
+}
+
+.tarot-spread-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.tarot-spread-caption strong {
+  font-size: 13px;
+  color: #293d35;
+}
+
+.tarot-dir-mini {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.tarot-dir-mini.is-upright {
+  color: #2f6841;
+  background: #e5f1e7;
+}
+
+.tarot-dir-mini.is-reversed {
+  color: #8a4451;
+  background: #f8e6ea;
+}
+
+.tarot-synthesis-box {
+  margin: 14px 0 18px;
+  padding: 15px 16px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #faf8ec 0%, #f5f5e9 100%);
+  border: 1px solid #e3dec5;
+}
+
+.tarot-synthesis-box strong {
+  display: block;
+  font-size: 12.5px;
+  color: #5a6c45;
+  margin-bottom: 8px;
+}
+
+.tarot-synthesis-box .tarot-summary {
+  margin-bottom: 10px;
+}
+
+.tarot-pattern-notes {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #5c6956;
+}
+
+.tarot-pattern-notes p {
+  margin: 0;
+}
+
+.tarot-mini-kws {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+
+.tarot-mini-kws span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #53664b;
+  background: #eef1e4;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
 /* ── 3. 화면 전체 눈부신 섬광 오버레이 ── */
 .tarot-flash-overlay {
   position: fixed;
@@ -888,6 +1124,20 @@
   .tarot-card-3d {
     width: 212px;
     height: 318px;
+  }
+  .tarot-spread-grid {
+    gap: 8px;
+  }
+  .tarot-card-3d.is-compact {
+    width: 100px;
+    height: 150px;
+  }
+  .tarot-spread-pos {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+  .tarot-spread-caption strong {
+    font-size: 11.5px;
   }
   .tarot-aspects {
     grid-template-columns: 1fr;
