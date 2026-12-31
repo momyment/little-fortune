@@ -97,7 +97,7 @@ for f in index.html 404.html favicon.svg .nojekyll \
   copy_file "$f"
 done
 
-for d in fortunes api 404 _not-found pins; do
+for d in fortunes api 404 _not-found pins tarot-cards; do
   copy_dir "$d"
 done
 
@@ -113,7 +113,7 @@ fi
 missing=0
 for need in index.html .nojekyll fortune-index.json horoscope-editions.json \
             api/v1/horoscope/editions.json horoscope/index.html tarot/index.html _next fortunes \
-            pins.js pins.css pins/pin001.png; do
+            pins.js pins.css pins/pin001.png tarot-cards; do
   if [[ ! -e "$DEST/$need" ]]; then
     echo "error: 배포물에 $need 가 없습니다." >&2
     missing=1

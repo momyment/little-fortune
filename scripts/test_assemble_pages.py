@@ -44,6 +44,7 @@ class AssemblePagesTests(unittest.TestCase):
         write(self.root / "pins.js", "pins")
         write(self.root / "pins.css", "css")
         write(self.root / "pins" / "pin001.png", "png")
+        write(self.root / "tarot-cards" / "00_the_fool.webp", "webp")
         # Sources that must not be published.
         write(self.root / "site" / "package.json", "{}")
         write(self.root / "scripts" / "scrape_daily.py", "print(1)")
@@ -70,6 +71,7 @@ class AssemblePagesTests(unittest.TestCase):
         self.assertTrue((self.dest / ".nojekyll").is_file())
         self.assertEqual((self.dest / "pins.js").read_text(encoding="utf-8"), "pins")
         self.assertTrue((self.dest / "pins" / "pin001.png").is_file())
+        self.assertTrue((self.dest / "tarot-cards" / "00_the_fool.webp").is_file())
         for banned in ("site", "scripts", ".github", ".git", "README.md"):
             self.assertFalse((self.dest / banned).exists(), banned)
 
@@ -115,6 +117,7 @@ class AssemblePagesTests(unittest.TestCase):
         self.assertTrue((dest / "pins.js").is_file())
         self.assertTrue((dest / "pins" / "pin001.png").is_file())
         self.assertTrue((dest / "pins" / "pin100.png").is_file())
+        self.assertTrue((dest / "tarot-cards" / "00_the_fool.webp").is_file())
         self.assertFalse((dest / "site").exists())
         self.assertFalse((dest / "scripts").exists())
         self.assertFalse((dest / ".github").exists())

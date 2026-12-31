@@ -1,40 +1,79 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MAJOR_ARCANA, type TarotCard } from "../lib/tarotDeck";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  DRAWABLE_DECK,
+  SUIT_LABELS,
+  TAROT_DECK,
+  type TarotCard,
+  type TarotSuit,
+} from "../lib/tarotDeck";
 import { formatKoreanDate, todayKst } from "../lib/dates";
+import { withBasePath } from "../lib/basePath";
 import { copyText } from "../lib/clipboard";
-import { TarotCardBackArt, TarotCardFrontArt } from "./TarotArt";
+import { TarotCardBackArt } from "./TarotArt";
 
 const TAROT_DAILY_KEY = "little-fortune-tarot-v1";
 const FAN_COUNT = 7;
 
 type Stage = "idle" | "shuffling" | "spread" | "revealing" | "revealed";
+type GalleryFilter = "all" | TarotSuit;
 
 interface DrawnReading {
   date: string;
-  cardId: number;
+  cardId: string;
   reversed: boolean;
   isDailyFirst: boolean;
 }
 
 const SPARKLES = [
-  { x: "-132px", y: "-136px", delay: "120ms", size: "15px", char: "✦" },
-  { x: "136px", y: "-126px", delay: "160ms", size: "13px", char: "✧" },
-  { x: "-148px", y: "-18px", delay: "200ms", size: "11px", char: "⋆" },
-  { x: "150px", y: "-10px", delay: "140ms", size: "16px", char: "✦" },
-  { x: "-122px", y: "118px", delay: "230ms", size: "13px", char: "✧" },
-  { x: "124px", y: "124px", delay: "190ms", size: "14px", char: "✦" },
-  { x: "-46px", y: "-174px", delay: "150ms", size: "12px", char: "✧" },
-  { x: "52px", y: "-176px", delay: "210ms", size: "15px", char: "✦" },
-  { x: "-58px", y: "174px", delay: "240ms", size: "12px", char: "⋆" },
-  { x: "62px", y: "172px", delay: "170ms", size: "13px", char: "✧" },
+  { x: "-148px", y: "-152px", delay: "120ms", size: "16px", char: "✦" },
+  { x: "152px", y: "-142px", delay: "160ms", size: "14px", char: "✧" },
+  { x: "-164px", y: "-18px", delay: "200ms", size: "12px", char: "⋆" },
+  { x: "166px", y: "-10px", delay: "140ms", size: "17px", char: "✦" },
+  { x: "-136px", y: "136px", delay: "230ms", size: "14px", char: "✧" },
+  { x: "140px", y: "142px", delay: "190ms", size: "15px", char: "✦" },
+  { x: "-52px", y: "-198px", delay: "150ms", size: "13px", char: "✧" },
+  { x: "58px", y: "-200px", delay: "210ms", size: "16px", char: "✦" },
+  { x: "-64px", y: "194px", delay: "240ms", size: "13px", char: "⋆" },
+  { x: "68px", y: "192px", delay: "170ms", size: "14px", char: "✧" },
 ];
 
+const FLASH_STARS = [
+  { fx: "-38vw", fy: "-34vh", fdelay: "120ms", fsize: "24px", frot: "140deg", char: "✦" },
+  { fx: "36vw", fy: "-32vh", fdelay: "160ms", fsize: "20px", frot: "-120deg", char: "✧" },
+  { fx: "-42vw", fy: "6vh", fdelay: "180ms", fsize: "18px", frot: "180deg", char: "⋆" },
+  { fx: "44vw", fy: "10vh", fdelay: "140ms", fsize: "26px", frot: "160deg", char: "✦" },
+  { fx: "-32vw", fy: "36vh", fdelay: "200ms", fsize: "22px", frot: "-140deg", char: "✧" },
+  { fx: "34vw", fy: "34vh", fdelay: "150ms", fsize: "24px", frot: "130deg", char: "✦" },
+  { fx: "-16vw", fy: "-42vh", fdelay: "130ms", fsize: "18px", frot: "110deg", char: "✧" },
+  { fx: "18vw", fy: "-40vh", fdelay: "190ms", fsize: "22px", frot: "-150deg", char: "✦" },
+  { fx: "-18vw", fy: "42vh", fdelay: "210ms", fsize: "19px", frot: "150deg", char: "⋆" },
+  { fx: "20vw", fy: "40vh", fdelay: "170ms", fsize: "21px", frot: "-110deg", char: "✧" },
+  { fx: "-26vw", fy: "-16vh", fdelay: "230ms", fsize: "15px", frot: "90deg", char: "✦" },
+  { fx: "28vw", fy: "-18vh", fdelay: "220ms", fsize: "16px", frot: "-90deg", char: "✧" },
+  { fx: "-24vw", fy: "22vh", fdelay: "240ms", fsize: "17px", frot: "120deg", char: "✦" },
+  { fx: "25vw", fy: "20vh", fdelay: "210ms", fsize: "15px", frot: "-130deg", char: "⋆" },
+];
+
+function cardImageUrl(card: TarotCard): string {
+  return withBasePath(`/tarot-cards/${card.id}.webp`);
+}
+
 function drawRandomReading(date: string, isDailyFirst: boolean): DrawnReading {
-  const cardId = Math.floor(Math.random() * MAJOR_ARCANA.length);
-  const reversed = Math.random() < 0.28;
-  return { date, cardId, reversed, isDailyFirst };
+  const picked = DRAWABLE_DECK[Math.floor(Math.random() * DRAWABLE_DECK.length)];
+  const reversed = Math.random() < 0.25;
+  return { date, cardId: picked.id, reversed, isDailyFirst };
+}
+
+function resolveSavedCard(rawId: unknown): TarotCard | undefined {
+  if (typeof rawId === "string") {
+    return DRAWABLE_DECK.find((c) => c.id === rawId);
+  }
+  if (typeof rawId === "number" && Number.isInteger(rawId) && rawId >= 0 && rawId <= 21) {
+    return DRAWABLE_DECK[rawId];
+  }
+  return undefined;
 }
 
 function formatTarotShareText(card: TarotCard, reading: DrawnReading): string {
@@ -42,8 +81,9 @@ function formatTarotShareText(card: TarotCard, reading: DrawnReading): string {
   const dir = reading.reversed ? "역방향" : "정방향";
   const summary = reading.reversed ? card.reversedSummary : card.uprightSummary;
   const keywords = (reading.reversed ? card.reversedKeywords : card.uprightKeywords).join(" · ");
+  const titlePrefix = card.suit === "major" ? `${card.numeral}. ` : "";
   return [
-    `[${shortDate} 오늘의 타로] ${card.numeral}. ${card.nameKo} (${dir})`,
+    `[${shortDate} 오늘의 타로] ${titlePrefix}${card.nameKo} (${dir})`,
     `키워드: ${keywords}`,
     summary,
     `럭키 포인트: ${card.luckyTouch}`,
@@ -58,6 +98,8 @@ export default function TarotReader() {
   const [hasDailyDrawn, setHasDailyDrawn] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all");
+  const [flashRun, setFlashRun] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 35 });
 
   const timersRef = useRef<number[]>([]);
@@ -74,15 +116,11 @@ export default function TarotReader() {
     setToday(current);
     try {
       const saved = JSON.parse(localStorage.getItem(TAROT_DAILY_KEY) ?? "null");
-      if (
-        saved &&
-        saved.date === current &&
-        typeof saved.cardId === "number" &&
-        MAJOR_ARCANA[saved.cardId]
-      ) {
+      const matched = saved?.date === current ? resolveSavedCard(saved.cardId) : undefined;
+      if (matched) {
         setReading({
           date: current,
-          cardId: saved.cardId,
+          cardId: matched.id,
           reversed: Boolean(saved.reversed),
           isDailyFirst: true,
         });
@@ -105,6 +143,7 @@ export default function TarotReader() {
     clearTimers();
     setChosenFanIndex(null);
     setCopied(false);
+    setFlashRun(0);
     setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
@@ -114,29 +153,48 @@ export default function TarotReader() {
     setStage("shuffling");
     const t = window.setTimeout(() => {
       setStage("spread");
-    }, 1220);
+    }, 1180);
     timersRef.current.push(t);
+  }
+
+  function triggerFlashReveal(next: DrawnReading, fromSpread: boolean) {
+    clearTimers();
+    const targetCard = DRAWABLE_DECK.find((c) => c.id === next.cardId);
+    if (targetCard && typeof window !== "undefined") {
+      const preload = new window.Image();
+      preload.src = cardImageUrl(targetCard);
+    }
+    setReading(next);
+    persistDailyIfNeeded(next);
+    setCopied(false);
+    setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setFlashRun(0);
+      setStage("revealed");
+      return;
+    }
+
+    if (fromSpread) setStage("revealing");
+    setFlashRun((prev) => prev + 1);
+
+    // 화면 전체 섬광이 최고조(흰·금빛 절정)에 달하는 순간 카드를 전환한다.
+    const revealTimer = window.setTimeout(() => {
+      setStage("revealed");
+    }, 430);
+    const cleanupTimer = window.setTimeout(() => {
+      setFlashRun(0);
+    }, 1480);
+    timersRef.current.push(revealTimer, cleanupTimer);
   }
 
   function pickCard(fanIdx: number) {
     if (stage !== "spread") return;
-    clearTimers();
     setChosenFanIndex(fanIdx);
     const currentDate = today || todayKst();
     const next = drawRandomReading(currentDate, !hasDailyDrawn);
-    setReading(next);
-    persistDailyIfNeeded(next);
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      setStage("revealed");
-      return;
-    }
-    setStage("revealing");
-    const t = window.setTimeout(() => {
-      setStage("revealed");
-    }, 460);
-    timersRef.current.push(t);
+    triggerFlashReveal(next, true);
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
@@ -156,7 +214,22 @@ export default function TarotReader() {
     setTilt({ rx: 0, ry: 0, mx: 50, my: 35 });
   }
 
-  const card = reading ? MAJOR_ARCANA[reading.cardId] : null;
+  const card = useMemo(
+    () => (reading ? TAROT_DECK.find((c) => c.id === reading.cardId) ?? null : null),
+    [reading],
+  );
+  const availableSuits = useMemo(() => {
+    const order: TarotSuit[] = ["major", "wands", "cups", "swords", "pentacles"];
+    return order.filter((suit) => DRAWABLE_DECK.some((c) => c.suit === suit));
+  }, []);
+  const galleryCards = useMemo(
+    () =>
+      galleryFilter === "all"
+        ? DRAWABLE_DECK
+        : DRAWABLE_DECK.filter((c) => c.suit === galleryFilter),
+    [galleryFilter],
+  );
+
   const keywords = card
     ? reading?.reversed
       ? card.reversedKeywords
@@ -170,6 +243,32 @@ export default function TarotReader() {
 
   return (
     <section className="reader">
+      {flashRun > 0 && (
+        <div key={flashRun} className="tarot-flash-overlay" aria-hidden="true">
+          <div className="tarot-flash-rays" />
+          <div className="tarot-flash-ring" />
+          <div className="tarot-flash-ring is-second" />
+          <div className="tarot-flash-veil" />
+          {FLASH_STARS.map((star, idx) => (
+            <span
+              key={idx}
+              className="tarot-flash-star"
+              style={
+                {
+                  "--fx": star.fx,
+                  "--fy": star.fy,
+                  "--fdelay": star.fdelay,
+                  "--fsize": star.fsize,
+                  "--frot": star.frot,
+                } as React.CSSProperties
+              }
+            >
+              {star.char}
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="reader-top">
         <div>
           <span className="badge">DAILY TAROT</span>
@@ -189,8 +288,12 @@ export default function TarotReader() {
         </button>
       </div>
 
-      <div className="tarot-stage" style={{ marginTop: "20px" }}>
+      <div
+        className={stage === "revealed" ? "tarot-stage is-revealed" : "tarot-stage"}
+        style={{ marginTop: "20px" }}
+      >
         <div className="tarot-ambient" aria-hidden="true" />
+        {stage === "revealed" && <div className="tarot-stage-rays" aria-hidden="true" />}
 
         {(stage === "idle" || stage === "shuffling") && (
           <>
@@ -203,7 +306,7 @@ export default function TarotReader() {
               <p>
                 {stage === "shuffling"
                   ? "잠시 후 펼쳐지는 7장 중 끌리는 카드 1장을 고르면 됩니다."
-                  : "메이저 아르카나 22장이 오늘 나에게 필요한 한 마디를 들려줍니다."}
+                  : `${DRAWABLE_DECK.length}장의 타로 카드가 오늘 나에게 필요한 한 마디를 들려줍니다.`}
               </p>
             </div>
             <div
@@ -245,7 +348,7 @@ export default function TarotReader() {
             <div className="tarot-prompt">
               <h3>
                 {stage === "revealing"
-                  ? "선택한 카드를 뒤집고 있어요…"
+                  ? "카드의 빛이 깨어나고 있어요…"
                   : "눈길이 머무는 카드 한 장을 골라주세요"}
               </h3>
               <p>7장의 카드 중 직감이 이끄는 카드를 터치하면 오늘의 메시지가 열립니다.</p>
@@ -327,13 +430,22 @@ export default function TarotReader() {
                   key={`${card.id}-${reading.reversed ? "r" : "u"}`}
                   className="tarot-card-3d"
                 >
-                  <div className="tarot-card-face tarot-card-face-back">
-                    <TarotCardBackArt />
-                  </div>
-                  <div className="tarot-card-face tarot-card-face-front">
-                    <TarotCardFrontArt card={card} reversed={reading.reversed} />
+                  <div className="tarot-card-face">
+                    <img
+                      className={
+                        reading.reversed
+                          ? "tarot-card-img is-reversed"
+                          : "tarot-card-img"
+                      }
+                      src={cardImageUrl(card)}
+                      alt={`${card.nameKo} (${card.nameEn})`}
+                      width={624}
+                      height={936}
+                    />
+                    <div className="tarot-prism-glint" aria-hidden="true" />
                     <div
                       className="tarot-foil-sheen"
+                      aria-hidden="true"
                       style={
                         {
                           "--mx": `${tilt.mx}%`,
@@ -374,17 +486,23 @@ export default function TarotReader() {
         <article className="tarot-reading" aria-live="polite">
           <div className="tarot-reading-head">
             <div>
-              <span
-                className={
-                  reading.reversed
-                    ? "tarot-orientation is-reversed"
-                    : "tarot-orientation is-upright"
-                }
-              >
-                {reading.reversed ? "역방향 · 내면의 메시지" : "정방향 · 오늘의 흐름"}
-              </span>
+              <div className="tarot-badges">
+                <span
+                  className={
+                    reading.reversed
+                      ? "tarot-orientation is-reversed"
+                      : "tarot-orientation is-upright"
+                  }
+                >
+                  {reading.reversed ? "역방향 · 내면의 메시지" : "정방향 · 오늘의 흐름"}
+                </span>
+                <span className="tarot-suit-tag">
+                  {SUIT_LABELS[card.suit].ko} · {SUIT_LABELS[card.suit].element}
+                </span>
+              </div>
               <h3 className="tarot-reading-title">
-                {card.numeral}. {card.nameKo}
+                {card.suit === "major" ? `${card.numeral}. ` : ""}
+                {card.nameKo}
                 <small>{card.nameEn}</small>
               </h3>
             </div>
@@ -419,7 +537,9 @@ export default function TarotReader() {
           </div>
 
           <div className="tarot-lucky-bar">
-            <span>✦ 오늘의 럭키 포인트: <strong>{card.luckyTouch}</strong></span>
+            <span>
+              ✦ 오늘의 럭키 포인트: <strong>{card.luckyTouch}</strong>
+            </span>
           </div>
         </article>
       )}
@@ -431,42 +551,87 @@ export default function TarotReader() {
           aria-expanded={showGallery}
           onClick={() => setShowGallery((prev) => !prev)}
         >
-          {showGallery ? "22장 카드 도감 접기" : "메이저 아르카나 22장 도감 보기"}
+          {showGallery
+            ? "카드 도감 접기"
+            : `카드 도감 보기 (${DRAWABLE_DECK.length}장)`}
         </button>
       </div>
 
       {showGallery && (
-        <div className="tarot-gallery" aria-label="메이저 아르카나 22장 도감">
-          {MAJOR_ARCANA.map((item) => (
+        <>
+          <div className="tarot-suit-tabs" role="tablist" aria-label="타로 수트 필터">
             <button
-              key={item.id}
               type="button"
-              className="tarot-gallery-item"
-              onClick={() => {
-                clearTimers();
-                const currentDate = today || todayKst();
-                setReading({
-                  date: currentDate,
-                  cardId: item.id,
-                  reversed: false,
-                  isDailyFirst: false,
-                });
-                setCopied(false);
-                setStage("revealed");
-                window.scrollTo({ top: 180, behavior: "smooth" });
-              }}
+              role="tab"
+              aria-selected={galleryFilter === "all"}
+              className={
+                galleryFilter === "all" ? "tarot-suit-tab active" : "tarot-suit-tab"
+              }
+              onClick={() => setGalleryFilter("all")}
             >
-              <div className="tarot-gallery-thumb">
-                <TarotCardFrontArt card={item} reversed={false} />
-              </div>
-              <span>{item.numeral}. {item.nameKo}</span>
+              전체 ({DRAWABLE_DECK.length})
             </button>
-          ))}
-        </div>
+            {availableSuits.map((suit) => {
+              const count = DRAWABLE_DECK.filter((c) => c.suit === suit).length;
+              return (
+                <button
+                  key={suit}
+                  type="button"
+                  role="tab"
+                  aria-selected={galleryFilter === suit}
+                  className={
+                    galleryFilter === suit
+                      ? "tarot-suit-tab active"
+                      : "tarot-suit-tab"
+                  }
+                  onClick={() => setGalleryFilter(suit)}
+                >
+                  {SUIT_LABELS[suit].ko} ({count})
+                </button>
+              );
+            })}
+          </div>
+          <div className="tarot-gallery" aria-label="타로 카드 도감">
+            {galleryCards.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="tarot-gallery-item"
+                onClick={() => {
+                  const currentDate = today || todayKst();
+                  window.scrollTo({ top: 180, behavior: "smooth" });
+                  triggerFlashReveal(
+                    {
+                      date: currentDate,
+                      cardId: item.id,
+                      reversed: false,
+                      isDailyFirst: false,
+                    },
+                    false,
+                  );
+                }}
+              >
+                <div className="tarot-gallery-thumb">
+                  <img
+                    src={cardImageUrl(item)}
+                    alt={item.nameKo}
+                    loading="lazy"
+                    width={624}
+                    height={936}
+                  />
+                </div>
+                <span>
+                  {item.suit === "major" ? `${item.numeral}. ` : ""}
+                  {item.nameKo}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="reader-foot">
-        <span>✦ 메이저 아르카나 22장</span>
+        <span>✦ 타로 {DRAWABLE_DECK.length}장 덱 (소드·펜타클 추가 예정)</span>
         <span>매일 한국 시간 00:00 새 카드</span>
       </div>
     </section>
