@@ -631,7 +631,7 @@ export default function TarotReader() {
       )}
 
       <div className="reader-foot">
-        <span>✦ 타로 {DRAWABLE_DECK.length}장 덱 (소드·펜타클 추가 예정)</span>
+        <span>✦ 메이저 22장 · 마이너 56장 ({DRAWABLE_DECK.length}장 풀 덱)</span>
         <span>매일 한국 시간 00:00 새 카드</span>
       </div>
     </section>
